@@ -12,7 +12,7 @@ await build({
     js: `// ==UserScript==
 // @name         NetSuite Admin and Developer Toolkit
 // @namespace    https://github.com/JustTanwa/netsuite-integration-log-viewer
-// @version      1.2.0
+// @version      1.3.0
 // @description  A browser console for SuiteQL, SuiteScript, and integration log inspection.
 // @match        https://*.netsuite.com/*
 // @run-at       document-idle

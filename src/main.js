@@ -1,6 +1,10 @@
 import CodeMirror from 'codemirror';
 import 'codemirror/mode/javascript/javascript';
+import 'codemirror/mode/sql/sql';
+import 'codemirror/addon/mode/overlay';
+import 'codemirror/addon/hint/show-hint';
 import codemirrorCss from 'codemirror/lib/codemirror.css';
+import hintCss from 'codemirror/addon/hint/show-hint.css';
 
 (function () {
   'use strict';
@@ -14,6 +18,7 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
   shadow.innerHTML = `
     <style>
       ${codemirrorCss}
+      ${hintCss}
       :host {
         all: initial;
         --background: #f8fafc;
@@ -58,12 +63,30 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
       .nsa-muted { color: var(--muted); font-size: 12px; }
       .nsa-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
       .nsa-label { display: block; margin-bottom: 7px; color: #334155; font-size: 12px; font-weight: 500; }
-      .nsa-input, .nsa-select, .nsa-query { width: 100%; border: 1px solid var(--input); border-radius: 6px; padding: 8px 10px; color: var(--foreground); background: #fff; font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
-      .nsa-input::placeholder, .nsa-query::placeholder { color: #94a3b8; }
-      .nsa-input:focus, .nsa-select:focus, .nsa-query:focus { border-color: #94a3b8; box-shadow: 0 0 0 3px rgba(148, 163, 184, .2); }
+      .nsa-input, .nsa-select { width: 100%; border: 1px solid var(--input); border-radius: 6px; padding: 8px 10px; color: var(--foreground); background: #fff; font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+      .nsa-input::placeholder { color: #94a3b8; }
+      .nsa-input:focus, .nsa-select:focus { border-color: #94a3b8; box-shadow: 0 0 0 3px rgba(148, 163, 184, .2); }
       .nsa-input.compact { width: auto; min-width: 120px; }
       .nsa-select.compact { width: auto; min-width: 145px; }
-      .nsa-query { min-height: 170px; resize: vertical; border-color: #d4dce7; background: #fbfcfe; font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; }
+      .nsa-query-editor { min-height: 210px; overflow: hidden; border: 1px solid #d4dce7; border-radius: 6px; background: #fbfcfe; }
+      .nsa-query-editor .CodeMirror { height: 210px; color: var(--foreground); background: #fbfcfe; font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .nsa-query-editor .CodeMirror-gutters { border-right: 1px solid var(--border); background: #f8fafc; }
+      .nsa-query-editor .CodeMirror-linenumber { color: #94a3b8; }
+      .nsa-query-editor .CodeMirror-cursor { border-left-color: #0f172a; }
+      .nsa-query-editor .CodeMirror-selected { background: #e2e8f0; }
+      .nsa-query-editor .cm-keyword { color: #7c3aed; font-weight: 600; }
+      .nsa-query-editor .cm-operator { color: #475569; }
+      .nsa-query-editor .cm-number { color: #b45309; }
+      .nsa-query-editor .cm-string { color: #15803d; }
+      .nsa-query-editor .cm-comment { color: #64748b; font-style: italic; }
+      .nsa-query-editor .cm-variable-2 { color: #0369a1; }
+      .nsa-query-editor .cm-builtin { color: #c2410c; font-weight: 600; }
+      .nsa-query-editor .cm-atom { color: #b45309; }
+      .CodeMirror-hints { z-index: 2147483010; max-height: 240px; border: 1px solid var(--border); border-radius: 6px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, .14); font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .CodeMirror-hint { max-width: 520px; padding: 5px 9px; color: #334155; }
+      li.CodeMirror-hint-active { color: #fff; background: #0f172a; }
+      .nsa-hint-detail { margin-left: 12px; color: #64748b; font: 11px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+      li.CodeMirror-hint-active .nsa-hint-detail { color: #cbd5e1; }
       .nsa-script-editor { min-height: 310px; overflow: hidden; border: 1px solid var(--input); border-radius: 6px; background: #fff; }
       .nsa-script-editor .CodeMirror { height: 310px; color: var(--foreground); background: #fff; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
       .nsa-script-editor .CodeMirror-gutters { border-right: 1px solid var(--border); background: #f8fafc; }
@@ -170,12 +193,13 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
                   <span class="nsa-result-meta">Uses the current NetSuite session</span>
                 </div>
                 <div class="nsa-card-body">
-                  <label class="nsa-label" for="nsa-query">Query</label>
-                  <textarea id="nsa-query" class="nsa-query" spellcheck="false" placeholder="SELECT id, tranid FROM transaction WHERE ROWNUM <= 10"></textarea>
+                  <label class="nsa-label" for="nsa-query-editor">Query</label>
+                  <div id="nsa-query-editor" class="nsa-query-editor" role="group" aria-label="SuiteQL query editor"></div>
                   <div class="nsa-query-actions">
                     <button type="button" class="nsa-button primary" id="nsa-run">Run query</button>
                     <span class="nsa-muted">Ctrl + Enter to run</span>
                   </div>
+                  <div class="nsa-muted" style="margin-top:8px;">Autocomplete while typing or press Ctrl + Space. Built-in functions and common schema are included.</div>
                   <div id="nsa-query-timing" class="nsa-muted" style="margin-top:8px;"></div>
                   <div class="nsa-muted" style="margin-top:8px;">Results are rendered locally; runSuiteQL returns up to 5,000 rows.</div>
                   <div id="nsa-query-status" class="nsa-status" role="status"></div>
@@ -279,6 +303,7 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
   };
 
   let activeTool = 'suiteql';
+  let queryEditor = null;
   let logRows = [];
   let logPage = 0;
   let logType = 'soaplog';
@@ -318,7 +343,7 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
     backdrop.classList.toggle('open', open);
     if (open) {
       switchTool(activeTool);
-      if (activeTool === 'suiteql') $('#nsa-query').focus();
+      if (activeTool === 'suiteql' && queryEditor) queryEditor.focus();
       else if (activeTool === 'logs') $('#nsa-integration-id').focus();
       else if (scriptEditor) scriptEditor.focus();
     } else {
@@ -696,7 +721,7 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
   }
 
   async function runSuiteQL() {
-    const query = $('#nsa-query').value.trim();
+    const query = queryEditor ? queryEditor.getValue().trim() : '';
     const status = $('#nsa-query-status');
     const runButton = $('#nsa-run');
     const timing = $('#nsa-query-timing');
@@ -753,14 +778,194 @@ import codemirrorCss from 'codemirror/lib/codemirror.css';
     }
   }
 
-  function initSuiteQL() {
-    $('#nsa-run').onclick = runSuiteQL;
-    $('#nsa-query').onkeydown = event => {
-      if (event.ctrlKey && event.key === 'Enter') {
-        event.preventDefault();
-        runSuiteQL();
+  const SQL_KEYWORDS = [
+    'SELECT', 'FROM', 'WHERE', 'JOIN', 'INNER JOIN', 'LEFT JOIN', 'LEFT OUTER JOIN',
+    'RIGHT JOIN', 'FULL OUTER JOIN', 'CROSS JOIN', 'ON', 'AS', 'AND', 'OR', 'NOT',
+    'IN', 'EXISTS', 'BETWEEN', 'LIKE', 'IS NULL', 'IS NOT NULL', 'CASE', 'WHEN',
+    'THEN', 'ELSE', 'END', 'DISTINCT', 'GROUP BY', 'HAVING', 'ORDER BY', 'ASC',
+    'DESC', 'UNION', 'UNION ALL', 'WITH', 'NULL', 'TRUE', 'FALSE', 'FETCH FIRST',
+    'ROWS ONLY', 'OFFSET', 'LIMIT'
+  ];
+
+  const SQL_FUNCTIONS = [
+    'ABS', 'ADD_MONTHS', 'ASCII', 'AVG', 'CEIL', 'CHR', 'COALESCE', 'CONCAT',
+    'COUNT', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'DECODE', 'FLOOR', 'GREATEST',
+    'INSTR', 'LENGTH', 'LEAST', 'LOWER', 'LPAD', 'LTRIM', 'MAX', 'MIN', 'MOD',
+    'MONTHS_BETWEEN', 'NULLIF', 'NVL', 'POWER', 'REGEXP_INSTR', 'REGEXP_REPLACE',
+    'REGEXP_SUBSTR', 'ROUND', 'RPAD', 'RTRIM', 'SIGN', 'SQRT', 'SUBSTR', 'SUM',
+    'TO_CHAR', 'TO_DATE', 'TO_NUMBER', 'TRIM', 'TRUNC', 'UPPER'
+  ];
+
+  const BUILTIN_FUNCTIONS = [
+    { name: 'BUILTIN.CF', detail: 'Consolidated exchange rate for a financial amount.' },
+    { name: 'BUILTIN.CONSOLIDATE', detail: 'Converts an amount between subsidiaries.' },
+    { name: 'BUILTIN.CURRENCY', detail: 'Returns the currency associated with a record.' },
+    { name: 'BUILTIN.CURRENCY_CONVERT', detail: 'Converts an amount to a specified currency.' },
+    { name: 'BUILTIN.DF', detail: 'Returns the display value for a field.' },
+    { name: 'BUILTIN.HIERARCHY', detail: 'Returns hierarchy information for a record.' },
+    { name: 'BUILTIN.MNFILTER', detail: 'Filters multi-select fields.' },
+    { name: 'BUILTIN.NAMED_GROUP', detail: 'References a named group in a query.' },
+    { name: 'BUILTIN.PERIOD', detail: 'Returns accounting period information.' },
+    { name: 'BUILTIN.RELATIVE_RANGES', detail: 'References relative date ranges.' }
+  ];
+
+  CodeMirror.defineMIME('text/x-netsuite-sql', {
+    name: 'sql',
+    client: {
+      builtin: true,
+      cf: true,
+      consolidate: true,
+      currency: true,
+      currency_convert: true,
+      df: true,
+      hierarchy: true,
+      mnfilter: true,
+      named_group: true,
+      period: true,
+      relative_ranges: true
+    }
+  });
+
+  CodeMirror.defineMode('netsuite-sql', config => CodeMirror.overlayMode(
+    CodeMirror.getMode(config, 'text/x-netsuite-sql'),
+    {
+      token(stream) {
+        const builtin = /BUILTIN\.(?:CF|CONSOLIDATE|CURRENCY_CONVERT|CURRENCY|DF|HIERARCHY|MNFILTER|NAMED_GROUP|PERIOD|RELATIVE_RANGES)\b/i;
+        if (stream.match(builtin)) return 'builtin';
+        while (!stream.eol() && !stream.match(builtin, false)) stream.next();
+        return null;
+      }
+    }
+  ));
+
+  const COMMON_SCHEMA = {
+    account: ['id', 'acctnumber', 'acctname', 'accounttype', 'currency', 'parent', 'isinactive'],
+    accountingperiod: ['id', 'periodname', 'startdate', 'enddate', 'isquarter', 'isyear', 'isadjust'],
+    classification: ['id', 'name', 'externalid', 'isinactive'],
+    customer: ['id', 'entityid', 'altname', 'companyname', 'email', 'phone', 'entitystatus', 'category', 'subsidiary', 'datecreated', 'isinactive'],
+    department: ['id', 'name', 'externalid', 'parent', 'isinactive'],
+    employee: ['id', 'entityid', 'firstname', 'lastname', 'email', 'supervisor', 'department', 'location', 'isinactive'],
+    item: ['id', 'itemid', 'displayname', 'type', 'itemtype', 'salesdescription', 'purchaseprice', 'baseprice', 'isinactive'],
+    location: ['id', 'name', 'fullname', 'subsidiary', 'isinactive'],
+    transaction: ['id', 'tranid', 'type', 'trandate', 'entity', 'status', 'memo', 'amount', 'total', 'subsidiary', 'currency', 'createddate', 'lastmodifieddate'],
+    transactionline: ['transaction', 'id', 'linesequencenumber', 'item', 'quantity', 'rate', 'amount', 'department', 'class', 'location', 'memo', 'mainline', 'taxline'],
+    transactionaccountingline: ['transaction', 'transactionline', 'account', 'debit', 'credit', 'amount', 'posting', 'accountingbook'],
+    vendor: ['id', 'entityid', 'altname', 'companyname', 'email', 'phone', 'category', 'subsidiary', 'datecreated', 'isinactive']
+  };
+
+  const SQL_TABLES = Object.keys(COMMON_SCHEMA);
+  const SQL_RESERVED = new Set(SQL_KEYWORDS.flatMap(keyword => keyword.toLowerCase().split(/\s+/)));
+
+  function makeHint(label, text, detail) {
+    return {
+      text,
+      displayText: label,
+      detail,
+      render(element) {
+        element.textContent = label;
+        if (detail) {
+          const description = document.createElement('span');
+          description.className = 'nsa-hint-detail';
+          description.textContent = detail;
+          element.appendChild(description);
+        }
       }
     };
+  }
+
+  function findQueryTables(query) {
+    const aliasToTable = new Map();
+    const tableRegex = /\b(?:FROM|JOIN)\s+([a-zA-Z_][\w$]*)(?:\s+(?:AS\s+)?([a-zA-Z_][\w$]*))?/gi;
+    let match;
+    while ((match = tableRegex.exec(query))) {
+      const table = match[1].toLowerCase();
+      const possibleAlias = match[2] && match[2].toLowerCase();
+      aliasToTable.set(table, table);
+      if (possibleAlias && !SQL_RESERVED.has(possibleAlias)) aliasToTable.set(possibleAlias, table);
+    }
+    return aliasToTable;
+  }
+
+  function suiteQLHint(editor) {
+    const cursor = editor.getCursor();
+    const linePrefix = editor.getLine(cursor.line).slice(0, cursor.ch);
+    const queryPrefix = editor.getRange(CodeMirror.Pos(0, 0), cursor);
+    const aliasToTable = findQueryTables(queryPrefix);
+    const fieldMatch = linePrefix.match(/([a-zA-Z_][\w$]*)\.([a-zA-Z_$][\w$]*)?$/);
+    const builtinMatch = linePrefix.match(/(?:^|[^a-zA-Z0-9_])(BUILTIN\.(?:[a-zA-Z_$][\w$]*)?)$/i);
+    let from = editor.getTokenAt(cursor).start;
+    let prefix = editor.getLine(cursor.line).slice(from, cursor.ch);
+    let candidates = [];
+
+    if (builtinMatch) {
+      prefix = builtinMatch[1];
+      from = cursor.ch - prefix.length;
+      candidates = BUILTIN_FUNCTIONS.map(({ name, detail }) => makeHint(name, name + '(', detail));
+    } else if (fieldMatch) {
+      const qualifier = fieldMatch[1].toLowerCase();
+      const table = aliasToTable.get(qualifier) || qualifier;
+      const fields = COMMON_SCHEMA[table] || [];
+      prefix = fieldMatch[2] || '';
+      from = cursor.ch - prefix.length;
+      candidates = fields.map(field => makeHint(field, field, 'Common field on ' + table));
+    } else if (/\b(?:FROM|JOIN)\s+[a-zA-Z_$]*$/i.test(linePrefix)) {
+      const tablePrefix = (linePrefix.match(/(?:FROM|JOIN)\s+([a-zA-Z_$]*)$/i) || ['', ''])[1];
+      prefix = tablePrefix;
+      from = cursor.ch - prefix.length;
+      candidates = SQL_TABLES.map(table => makeHint(table, table, 'Common SuiteQL record'));
+    } else {
+      const lastTable = Array.from(aliasToTable.values()).pop();
+      candidates = [
+        ...SQL_KEYWORDS.map(keyword => makeHint(keyword, keyword, 'SuiteQL keyword')),
+        ...SQL_FUNCTIONS.map(name => makeHint(name, name + (name.startsWith('CURRENT_') ? '' : '('), 'SQL function')),
+        ...BUILTIN_FUNCTIONS.map(({ name, detail }) => makeHint(name, name + '(', detail)),
+        ...SQL_TABLES.map(table => makeHint(table, table, 'Common SuiteQL record')),
+        ...(lastTable && COMMON_SCHEMA[lastTable]
+          ? COMMON_SCHEMA[lastTable].map(field => makeHint(field, field, 'Common field on ' + lastTable))
+          : [])
+      ];
+    }
+
+    const normalizedPrefix = prefix.toLocaleLowerCase();
+    const filtered = candidates.filter(candidate =>
+      candidate.displayText.toLocaleLowerCase().startsWith(normalizedPrefix));
+    const unique = new Map(filtered.map(candidate => [candidate.text.toLocaleLowerCase(), candidate]));
+    return {
+      list: Array.from(unique.values()),
+      from: CodeMirror.Pos(cursor.line, from),
+      to: cursor
+    };
+  }
+
+  function initSuiteQL() {
+    if (!queryEditor) {
+      queryEditor = CodeMirror($('#nsa-query-editor'), {
+        value: 'SELECT id, tranid\nFROM transaction\nWHERE ROWNUM <= 10',
+        mode: 'netsuite-sql',
+        lineNumbers: true,
+        indentUnit: 2,
+        tabSize: 2,
+        lineWrapping: true,
+        extraKeys: {
+          'Ctrl-Space': 'autocomplete',
+          'Ctrl-Enter': () => runSuiteQL()
+        },
+        hintOptions: {
+          hint: suiteQLHint,
+          completeSingle: false,
+          container: backdrop
+        }
+      });
+      queryEditor.on('inputRead', (editor, change) => {
+        if (!change.text || !change.text.length) return;
+        const typed = change.text[change.text.length - 1];
+        if (/[\w$.]/.test(typed)
+          && (typed === '.' || editor.getTokenAt(editor.getCursor()).string.length >= 2)) {
+          CodeMirror.showHint(editor, suiteQLHint, { completeSingle: false });
+        }
+      });
+    }
+    $('#nsa-run').onclick = runSuiteQL;
   }
 
   const SOAP_COLUMNS = [

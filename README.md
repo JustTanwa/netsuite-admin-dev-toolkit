@@ -13,7 +13,11 @@ A Tampermonkey userscript that adds a keyboard-launched developer console to Net
 
 ### SuiteQL Runner
 
-Enter a SuiteQL query and select **Run query**, or press **Ctrl + Enter**. Results are filterable and sortable. The tool displays execution time separately from rendering time.
+Enter a SuiteQL query in the syntax-highlighted editor and select **Run query**, or press **Ctrl + Enter**. Press **Ctrl + Space** to open autocomplete; suggestions also appear as you type. Results are filterable and sortable. The tool displays execution time separately from rendering time.
+
+Autocomplete includes SQL keywords and functions, common SuiteQL tables and fields, and NetSuite's `BUILTIN.*` formulas: `CF`, `CONSOLIDATE`, `CURRENCY`, `CURRENCY_CONVERT`, `DF`, `HIERARCHY`, `MNFILTER`, `NAMED_GROUP`, `PERIOD`, and `RELATIVE_RANGES`. Table names are suggested after `FROM`/`JOIN`; fields are suggested after a recognized table or alias qualifier, such as `customer.`. The bundled schema is a starter catalog, not a complete or account-specific SuiteQL Records Catalog. Custom records and fields, and fields not in the starter catalog, can still be queried manually.
+
+For built-in formula syntax, see Oracle's references for [BUILTIN.CF](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114514.html), [BUILTIN.CONSOLIDATE](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114527.html), [BUILTIN.CURRENCY](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114544.html), [BUILTIN.CURRENCY_CONVERT](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114601.html), [BUILTIN.DF](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114613.html), [BUILTIN.HIERARCHY](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114623.html), [BUILTIN.MNFILTER](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114633.html), [BUILTIN.NAMED_GROUP](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114801.html), [BUILTIN.PERIOD](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114816.html), and [BUILTIN.RELATIVE_RANGES](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114825.html).
 
 The runner loads `N/query` from the current page's global `require()` function, or from `/app/center/userprefs.nl` in a hidden same-origin iframe if needed. It prefers `runSuiteQL.promise`. If the loaded module has no Promise API, it reports a warning and calls synchronous `runSuiteQL`, which may briefly block the page. `runSuiteQL` returns at most 5,000 rows; use paged queries for larger results.
 
@@ -56,7 +60,7 @@ NetSuite's returned log HTML is parsed in the browser, so a change to that page'
 
 ## Development
 
-The installable userscript is built from `src/main.js`; CodeMirror and its JavaScript mode are bundled locally, with no runtime CDN dependency. CodeMirror's license is included in [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
+The installable userscript is built from `src/main.js`; CodeMirror, its JavaScript and SQL modes, and autocomplete addon are bundled locally, with no runtime CDN dependency. CodeMirror's license is included in [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
 
 ```sh
 npm install
