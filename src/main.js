@@ -104,6 +104,10 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-warning { margin: 0 0 14px; border: 1px solid #fcd34d; border-radius: 6px; padding: 10px 12px; color: #854d0e; background: #fffbeb; font-size: 12px; }
       .nsa-console-output { max-height: 230px; overflow: auto; margin: 0; padding: 12px; border-radius: 6px; color: #dbeafe; background: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
       .nsa-output-empty { color: #94a3b8; }
+      .nsa-terminal-output { min-height: 320px; max-height: 58vh; overflow: auto; margin: 0; padding: 14px; border-radius: 6px; color: #dbeafe; background: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .nsa-terminal-form { display: flex; gap: 8px; margin-top: 10px; }
+      .nsa-terminal-form .nsa-input { flex: 1; border-color: #334155; color: #e2e8f0; background: #0f172a; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .nsa-terminal-form .nsa-input::placeholder { color: #94a3b8; }
       .nsa-palette-backdrop { position: fixed; inset: 0; z-index: 2147483001; display: none; align-items: flex-start; justify-content: center; padding: 15vh 20px 20px; background: rgba(2, 6, 23, .48); backdrop-filter: blur(3px); }
       .nsa-palette-backdrop.open { display: flex; }
       .nsa-palette { width: min(540px, 100%); overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: #fff; box-shadow: 0 24px 80px rgba(2, 6, 23, .24); }
@@ -183,6 +187,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
             <button type="button" data-tool="suiteql" class="active">SuiteQL Runner</button>
             <button type="button" data-tool="script">SuiteScript Runner</button>
             <button type="button" data-tool="logs">Integration Logs</button>
+            <button type="button" data-tool="terminal">File Cabinet Console</button>
           </nav>
           <div class="nsa-data-actions">
             <button type="button" id="nsa-export-data" class="nsa-button" disabled>Export toolkit data</button>
@@ -297,6 +302,25 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
                 <div id="nsa-log-results"></div>
               </div>
             </section>
+            <section class="nsa-view" data-view="terminal">
+              <div class="nsa-card">
+                <div class="nsa-card-head">
+                  <h2>File Cabinet command console</h2>
+                  <span class="nsa-result-meta">Read-only · current NetSuite role permissions apply</span>
+                </div>
+                <div class="nsa-card-body">
+                  <div class="nsa-muted">Commands: help, pwd, ls [folder ID], cd &lt;folder ID&gt;, find &lt;name&gt;, open &lt;folder ID&gt;</div>
+                  <pre id="nsa-terminal-output" class="nsa-terminal-output" aria-live="polite">NetSuite File Cabinet Console
+Type "help" to list commands.
+</pre>
+                  <form id="nsa-terminal-form" class="nsa-terminal-form">
+                    <input id="nsa-terminal-input" class="nsa-input" type="text" autocomplete="off" spellcheck="false" aria-label="File Cabinet command" placeholder="ls">
+                    <button type="submit" id="nsa-terminal-run" class="nsa-button primary">Run</button>
+                  </form>
+                  <div id="nsa-terminal-status" class="nsa-status" role="status"></div>
+                </div>
+              </div>
+            </section>
           </div>
         </main>
       </div>
@@ -326,13 +350,14 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
 
   const $ = selector => shadow.querySelector(selector);
   const backdrop = $('.nsa-backdrop');
-  const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs' };
+  const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs', terminal: 'File Cabinet Console' };
   const pageWindow = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
 
   const toolRegistry = {
     suiteql: { init: initSuiteQL },
     script: { init: initScriptRunner },
-    logs: { init: initLogs }
+    logs: { init: initLogs },
+    terminal: { init: initFileCabinetTerminal }
   };
 
   let activeTool = 'suiteql';
@@ -368,6 +393,10 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   let logColumns = [];
   let selectedCommand = null;
   let paletteSelection = 0;
+  let currentFileCabinetFolder = '-63';
+  let terminalHistory = [];
+  let terminalHistoryIndex = 0;
+  let lastTerminalResult = '';
 
   function setStatus(element, message, type) {
     element.textContent = message || '';
@@ -416,7 +445,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   }
 
   function validatePreferences(value) {
-    if (!value || value.version !== 1 || !['suiteql', 'script', 'logs'].includes(value.activeTool)) {
+    if (!value || value.version !== 1 || !['suiteql', 'script', 'logs', 'terminal'].includes(value.activeTool)) {
       throw new Error('Saved toolkit preferences have an unsupported format.');
     }
     return { version: 1, activeTool: value.activeTool };
@@ -1755,6 +1784,201 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     loadIntegrations(false);
   }
 
+  async function runFileCabinetSuiteQL(query, params) {
+    const queryModule = await loadNetSuiteModule('N/query');
+    if (!queryModule || typeof queryModule.runSuiteQL !== 'function') {
+      throw new Error('N/query is unavailable or does not provide runSuiteQL().');
+    }
+    let resultSet;
+    if (typeof queryModule.runSuiteQL.promise === 'function') {
+      resultSet = await queryModule.runSuiteQL.promise({ query, params });
+    } else {
+      resultSet = queryModule.runSuiteQL({ query, params });
+    }
+    if (resultSet && typeof resultSet.asMappedResults === 'function') {
+      return resultSet.asMappedResults();
+    }
+    if (resultSet && Array.isArray(resultSet.results) && Array.isArray(resultSet.columns)) {
+      return resultSet.results.map(result => {
+        if (result && typeof result.asMap === 'function') return result.asMap();
+        const row = {};
+        resultSet.columns.forEach((column, index) => {
+          const key = column.alias || column.name;
+          if (key) row[key] = result.values[index];
+        });
+        return row;
+      });
+    }
+    throw new Error('N/query returned SuiteQL results in an unsupported format.');
+  }
+
+  function getQueryValue(row, name) {
+    const value = row[name] === undefined ? row[name.toUpperCase()] : row[name];
+    return value === null || value === undefined ? '' : String(value);
+  }
+
+  const FILE_CABINET_COMMANDS = {
+    help: {
+      description: 'Show available File Cabinet commands',
+      run: () => [
+        'help                     Show this help',
+        'pwd                      Show the current folder ID',
+        'ls [folder ID]           List subfolders and files (default: current folder)',
+        'cd <folder ID>           Change the current folder',
+        'find <name>              Find files whose name contains the text',
+        'open <folder ID>         Open a folder in NetSuite'
+      ].join('\n')
+    },
+    pwd: {
+      description: 'Show the current folder ID',
+      run: () => 'Current File Cabinet folder: ' + currentFileCabinetFolder
+    },
+    ls: {
+      description: 'List folders and files',
+      async run(args) {
+        const folderId = args[0] || currentFileCabinetFolder;
+        if (!/^-?\d+$/.test(folderId)) throw new Error('Folder ID must be numeric.');
+        const folderFilter = folderId === '-63'
+          ? "(istoplevel = 'T' OR parent IS NULL)"
+          : 'parent = ' + folderId;
+        const [folders, files] = await Promise.all([
+          runFileCabinetSuiteQL(
+            'SELECT id, name FROM mediaitemfolder WHERE ' + folderFilter + ' AND ROWNUM <= 101',
+            []
+          ),
+          runFileCabinetSuiteQL(
+            'SELECT id, name FROM file WHERE folder = ' + folderId + ' AND ROWNUM <= 101',
+            []
+          )
+        ]);
+        const lines = ['File Cabinet folder ' + folderId, ''];
+        folders.slice(0, 100).forEach(row => lines.push('[DIR]  ' + getQueryValue(row, 'name') + '  (id: ' + getQueryValue(row, 'id') + ')'));
+        files.slice(0, 100).forEach(row => lines.push('[FILE] ' + getQueryValue(row, 'name') + '  (id: ' + getQueryValue(row, 'id') + ')'));
+        if (!folders.length && !files.length) lines.push('No folders or files found.');
+        if (folders.length > 100 || files.length > 100) lines.push('', 'Showing the first 100 results of one or more types.');
+        return lines.join('\n');
+      }
+    },
+    cd: {
+      description: 'Change the current folder',
+      async run(args) {
+        const folderId = args[0];
+        if (!folderId || !/^-?\d+$/.test(folderId)) throw new Error('Usage: cd <numeric folder ID>.');
+        if (folderId !== '-63') {
+          const folders = await runFileCabinetSuiteQL(
+            'SELECT id FROM mediaitemfolder WHERE id = ' + folderId + ' AND ROWNUM <= 1',
+            []
+          );
+          if (!folders.length) throw new Error('No accessible File Cabinet folder matched ID ' + folderId + '.');
+        }
+        currentFileCabinetFolder = folderId;
+        return 'Current File Cabinet folder: ' + folderId;
+      }
+    },
+    find: {
+      description: 'Search file names across the File Cabinet',
+      async run(args) {
+        const term = args.join(' ').trim();
+        if (!term) throw new Error('Usage: find <file name or part of a name>.');
+        const results = await runFileCabinetSuiteQL(
+          'SELECT id, name, folder FROM file WHERE name LIKE ? AND ROWNUM <= 101',
+          ['%' + term + '%']
+        );
+        const lines = ['File Cabinet files matching "' + term + '":', ''];
+        results.slice(0, 100).forEach(row => lines.push(
+          getQueryValue(row, 'name') + '  (id: ' + getQueryValue(row, 'id')
+          + ', folder: ' + getQueryValue(row, 'folder') + ')'
+        ));
+        if (!results.length) lines.push('No matching files found.');
+        if (results.length > 100) lines.push('', 'Showing the first 100 results.');
+        return lines.join('\n');
+      }
+    },
+    open: {
+      description: 'Open a File Cabinet folder in NetSuite',
+      run(args) {
+        const folderId = args[0];
+        if (!folderId || !/^-?\d+$/.test(folderId)) throw new Error('Usage: open <numeric folder ID>.');
+        const path = folderId === '-63'
+          ? '/app/common/media/mediaitemfolders.nl?sc=-63'
+          : '/app/common/media/mediaitemfolders.nl?frame=bf&folder=' + encodeURIComponent(folderId)
+            + '&treeid=nav_tree&sortcol=sortdate&sortdir=DESC&csv=HTML&OfficeXML=F&pdf=&size=100';
+        pageWindow.location.assign(makeNetSuiteURL(path));
+        return 'Opening File Cabinet folder ' + folderId + '…';
+      }
+    }
+  };
+
+  async function runFileCabinetCommand(commandName, args) {
+    const command = FILE_CABINET_COMMANDS[commandName];
+    if (!command) throw new Error('Unknown File Cabinet command: ' + commandName + '. Type "help" for commands.');
+    return command.run(args);
+  }
+
+  function renderTerminalOutput(text) {
+    lastTerminalResult = text;
+    $('#nsa-terminal-output').textContent = text;
+    $('#nsa-terminal-output').scrollTop = $('#nsa-terminal-output').scrollHeight;
+  }
+
+  function parseTerminalInput(input) {
+    const tokens = input.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+/g) || [];
+    return tokens.map(token => {
+      if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) {
+        return token.slice(1, -1);
+      }
+      return token;
+    });
+  }
+
+  async function runTerminalInput(input) {
+    const commandLine = input.trim();
+    if (!commandLine) return;
+    terminalHistory.push(commandLine);
+    if (terminalHistory.length > 100) terminalHistory.shift();
+    terminalHistoryIndex = terminalHistory.length;
+    const [commandName, ...args] = parseTerminalInput(commandLine);
+    $('#nsa-terminal-run').disabled = true;
+    setStatus($('#nsa-terminal-status'), 'Running ' + commandName + '…', 'info');
+    try {
+      const result = await runFileCabinetCommand(commandName.toLowerCase(), args);
+      renderTerminalOutput('> ' + commandLine + '\n' + result);
+      setStatus($('#nsa-terminal-status'), 'Command completed.', 'success');
+    } catch (error) {
+      renderTerminalOutput('> ' + commandLine + '\nError: ' + makeStatusMessage(error));
+      setStatus($('#nsa-terminal-status'), makeStatusMessage(error), 'error');
+    } finally {
+      $('#nsa-terminal-run').disabled = false;
+      $('#nsa-terminal-input').focus();
+    }
+  }
+
+  function initFileCabinetTerminal() {
+    const form = $('#nsa-terminal-form');
+    const input = $('#nsa-terminal-input');
+    form.onsubmit = event => {
+      event.preventDefault();
+      const commandLine = input.value;
+      input.value = '';
+      void runTerminalInput(commandLine);
+    };
+    input.onkeydown = event => {
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        terminalHistoryIndex = Math.max(0, Math.min(
+          terminalHistory.length,
+          terminalHistoryIndex + (event.key === 'ArrowUp' ? -1 : 1)
+        ));
+        input.value = terminalHistory[terminalHistoryIndex] || '';
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        const prefix = input.value.trim().toLowerCase();
+        const candidates = Object.keys(FILE_CABINET_COMMANDS).filter(name => name.startsWith(prefix));
+        if (candidates.length === 1) input.value = candidates[0] + ' ';
+      }
+    };
+  }
+
   const COMMANDS = [
     {
       id: 'saved-search',
@@ -1767,6 +1991,18 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       title: 'Open script record',
       description: 'Open a script by internal ID or script ID',
       placeholder: 'Internal ID or customscript_…'
+    },
+    {
+      id: 'file-cabinet-list',
+      title: 'List File Cabinet folder',
+      description: 'Show subfolders and files in a folder',
+      placeholder: 'Folder ID (blank uses current folder)'
+    },
+    {
+      id: 'file-cabinet-find',
+      title: 'Find File Cabinet files',
+      description: 'Search file names across accessible folders',
+      placeholder: 'File name or part of a name'
     }
   ];
 
@@ -1831,7 +2067,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     const submit = document.createElement('button');
     submit.type = 'submit';
     submit.className = 'nsa-button primary';
-    submit.textContent = 'Open';
+    submit.textContent = command.id.startsWith('file-cabinet-') ? 'Run' : 'Open';
     const status = document.createElement('div');
     status.id = 'nsa-command-status';
     status.className = 'nsa-status';
@@ -1873,7 +2109,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   }
 
   async function executeCommand(command, argument, status, button) {
-    if (!argument) {
+    if (!argument && command.id !== 'file-cabinet-list') {
       setStatus(status, 'Enter an ID to continue.', 'error');
       return;
     }
@@ -1883,6 +2119,16 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       if (command.id === 'saved-search') {
         if (!/^\d+$/.test(argument)) throw new Error('Enter the saved search numeric internal ID.');
         path = '/app/common/search/search.nl?id=' + encodeURIComponent(argument) + '&e=T';
+      } else if (command.id === 'file-cabinet-list' || command.id === 'file-cabinet-find') {
+        const commandName = command.id === 'file-cabinet-list' ? 'ls' : 'find';
+        const commandArgs = argument ? [argument] : [];
+        const result = await runFileCabinetCommand(commandName, commandArgs);
+        activeTool = 'terminal';
+        await setOpen(true);
+        renderTerminalOutput('> ' + commandName + (argument ? ' ' + argument : '') + '\n' + result);
+        setStatus($('#nsa-terminal-status'), 'Command completed from the command palette.', 'success');
+        closeCommandPalette();
+        return;
       } else {
         let internalId;
         if (/^\d+$/.test(argument)) internalId = argument;

@@ -46,10 +46,16 @@ Scripts run with your current NetSuite role and may read or change data that rol
 
 ### Command menu
 
-Press **Alt + Shift + P**, choose a command, then enter an identifier:
+Press **Alt + Shift + P**, choose a command, then enter an identifier or search term:
 
 - **Edit saved search** opens a saved search by numeric internal ID.
 - **Open script record** accepts a numeric internal ID or a `customscript_...` script ID. Script IDs are resolved using `N/search` before opening the record.
+- **List File Cabinet folder** lists files and subfolders for a numeric folder ID.
+- **Find File Cabinet files** searches accessible file names.
+
+### File Cabinet Console
+
+The **File Cabinet Console** is available in the toolkit and shares its read-only command handlers with the command palette. Supported commands are `help`, `pwd`, `ls [folder ID]`, `cd <folder ID>`, `find <name>`, and `open <folder ID>`. Folder listings and file searches use SuiteQL through the current session's `N/query` module and show up to 100 results per result type. The root folder (`-63`) is listed using top-level folders (`istoplevel = 'T'`) or folders with no parent. `open` navigates to the corresponding NetSuite File Cabinet folder page. Commands are loaded on demand and remain subject to the active role's permissions. The terminal keeps command history for the current tab; use the up/down arrow keys to recall commands and Tab to complete command names.
 
 ### Integration Logs
 
