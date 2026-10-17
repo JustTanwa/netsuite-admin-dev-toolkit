@@ -9,6 +9,8 @@ A Tampermonkey userscript that adds a keyboard-launched developer console to Net
 3. Press **Ctrl + /** to open or close the console.
 4. Press **Alt + Shift + P** to open the command menu.
 
+The toolkit saves your last active tool and editor drafts across browser restarts. In the SuiteQL and SuiteScript runners, use the snippet controls to save, load, update, and delete named code snippets. Saved data is scoped to the current NetSuite hostname and shared between tabs running the userscript; saved snippet changes refresh in other open tabs. Use **Export toolkit data** to download a JSON backup, or **Import toolkit data** to restore one. Import preserves existing snippets, adds the imported ones, and replaces editor drafts and the last active tool. Backups contain your saved source code and drafts; do not store credentials or secrets in them. If storage permissions are unavailable, the toolkit reports that and remains usable without persistence.
+
 ## Tools
 
 ### SuiteQL Runner
@@ -19,7 +21,7 @@ Autocomplete includes SQL keywords and functions, common SuiteQL tables and fiel
 
 For built-in formula syntax, see Oracle's references for [BUILTIN.CF](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114514.html), [BUILTIN.CONSOLIDATE](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114527.html), [BUILTIN.CURRENCY](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114544.html), [BUILTIN.CURRENCY_CONVERT](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114601.html), [BUILTIN.DF](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114613.html), [BUILTIN.HIERARCHY](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114623.html), [BUILTIN.MNFILTER](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114633.html), [BUILTIN.NAMED_GROUP](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114801.html), [BUILTIN.PERIOD](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114816.html), and [BUILTIN.RELATIVE_RANGES](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_1029114825.html).
 
-The runner loads `N/query` from the current page's global `require()` function, or from `/app/center/userprefs.nl` in a hidden same-origin iframe if needed. It prefers `runSuiteQL.promise`. If the loaded module has no Promise API, it reports a warning and calls synchronous `runSuiteQL`, which may briefly block the page. `runSuiteQL` returns at most 5,000 rows; use paged queries for larger results.
+The runner loads `N/query` from the current page's global `require()` function, or gets the loader from `/app/center/userprefs.nl` in a hidden same-origin iframe if needed. The iframe is only a loader source; each module is exposed on the page's main window at `NetSuiteModules['N/query']`, `NetSuiteModules['N/search']`, etc. Modules are cached after loading. It prefers `runSuiteQL.promise`. If the loaded module has no Promise API, it reports a warning and calls synchronous `runSuiteQL`, which may briefly block the page. `runSuiteQL` returns at most 5,000 rows; use paged queries for larger results.
 
 ### SuiteScript Runner
 
@@ -27,6 +29,7 @@ The editor uses locally bundled CodeMirror with JavaScript syntax highlighting. 
 
 - `require(['N/record', 'N/search'], callback)` to load modules using NetSuite's page module loader
 - `await getModule('N/query')` as a Promise-based module helper
+- Loaded modules are also available on the page as `NetSuiteModules['N/query']`, `NetSuiteModules['N/search']`, etc.
 - `console.log`, `console.info`, `console.warn`, `console.error`, `console.debug`, and `log`
 
 Example:

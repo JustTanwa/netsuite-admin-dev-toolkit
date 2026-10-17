@@ -123,6 +123,12 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-button.primary:hover:not(:disabled) { border-color: #1e293b; background: #1e293b; }
       .nsa-button.ghost { border-color: transparent; background: transparent; }
       .nsa-query-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+      .nsa-snippet-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+      .nsa-snippet-tools .nsa-select { width: auto; min-width: 180px; max-width: 260px; }
+      .nsa-snippet-tools .nsa-input { width: auto; min-width: 150px; max-width: 220px; }
+      .nsa-data-actions { display: grid; gap: 6px; margin: 12px 8px 0; }
+      .nsa-data-actions .nsa-button { width: 100%; }
+      .nsa-storage-status { margin: 14px 8px 0; color: var(--muted); font-size: 11px; }
       .nsa-query-actions .nsa-muted { margin-left: auto; }
       .nsa-status { margin-top: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; color: #475569; background: var(--muted-background); font-size: 12px; white-space: pre-wrap; }
       .nsa-status:empty { display: none; }
@@ -178,6 +184,12 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
             <button type="button" data-tool="script">SuiteScript Runner</button>
             <button type="button" data-tool="logs">Integration Logs</button>
           </nav>
+          <div class="nsa-data-actions">
+            <button type="button" id="nsa-export-data" class="nsa-button" disabled>Export toolkit data</button>
+            <button type="button" id="nsa-import-data" class="nsa-button" disabled>Import toolkit data</button>
+            <input type="file" id="nsa-import-file" accept="application/json,.json" hidden>
+          </div>
+          <div id="nsa-storage-status" class="nsa-storage-status" role="status">Loading saved toolkit data…</div>
           <div class="nsa-shortcut">Console <kbd>Ctrl</kbd> + <kbd>/</kbd><br>Commands <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></div>
         </aside>
         <main class="nsa-main">
@@ -198,6 +210,16 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
                   <div class="nsa-query-actions">
                     <button type="button" class="nsa-button primary" id="nsa-run">Run query</button>
                     <span class="nsa-muted">Ctrl + Enter to run</span>
+                  </div>
+                  <div class="nsa-snippet-tools" data-snippet-tools="suiteql">
+                    <select class="nsa-select" id="nsa-suiteql-snippets" aria-label="Saved SuiteQL snippets">
+                      <option value="">Saved SuiteQL snippets…</option>
+                    </select>
+                    <input class="nsa-input" id="nsa-suiteql-snippet-name" aria-label="SuiteQL snippet name" placeholder="Snippet name">
+                    <button type="button" class="nsa-button" id="nsa-suiteql-load" disabled>Load</button>
+                    <button type="button" class="nsa-button primary" id="nsa-suiteql-save" disabled>Save as new</button>
+                    <button type="button" class="nsa-button" id="nsa-suiteql-update" disabled>Update</button>
+                    <button type="button" class="nsa-button" id="nsa-suiteql-delete" disabled>Delete</button>
                   </div>
                   <div class="nsa-muted" style="margin-top:8px;">Autocomplete while typing or press Ctrl + Space. Built-in functions and common schema are included.</div>
                   <div id="nsa-query-timing" class="nsa-muted" style="margin-top:8px;"></div>
@@ -227,6 +249,16 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
                     <button type="button" class="nsa-button primary" id="nsa-script-run">Run script</button>
                     <button type="button" class="nsa-button" id="nsa-script-clear">Clear output</button>
                     <span class="nsa-muted" id="nsa-script-timing"></span>
+                  </div>
+                  <div class="nsa-snippet-tools" data-snippet-tools="script">
+                    <select class="nsa-select" id="nsa-script-snippets" aria-label="Saved SuiteScript snippets">
+                      <option value="">Saved SuiteScript snippets…</option>
+                    </select>
+                    <input class="nsa-input" id="nsa-script-snippet-name" aria-label="SuiteScript snippet name" placeholder="Snippet name">
+                    <button type="button" class="nsa-button" id="nsa-script-load" disabled>Load</button>
+                    <button type="button" class="nsa-button primary" id="nsa-script-save" disabled>Save as new</button>
+                    <button type="button" class="nsa-button" id="nsa-script-update" disabled>Update</button>
+                    <button type="button" class="nsa-button" id="nsa-script-delete" disabled>Delete</button>
                   </div>
                   <div id="nsa-script-status" class="nsa-status" role="status"></div>
                 </div>
@@ -295,6 +327,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   const $ = selector => shadow.querySelector(selector);
   const backdrop = $('.nsa-backdrop');
   const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs' };
+  const pageWindow = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
 
   const toolRegistry = {
     suiteql: { init: initSuiteQL },
@@ -303,6 +336,21 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   };
 
   let activeTool = 'suiteql';
+  let storageReady = Promise.resolve();
+  let storageAvailable = false;
+  let preferences = { version: 1, activeTool: 'suiteql' };
+  let savedDrafts = {};
+  const selectedSnippetIds = { suiteql: '', script: '' };
+  const snippetsByTool = { suiteql: new Map(), script: new Map() };
+  const draftSaveTimers = {};
+  const STORAGE_NAMESPACE = 'nsa-toolkit:v1:' + encodeURIComponent(window.location.hostname.toLowerCase());
+  const PREFERENCES_KEY = STORAGE_NAMESPACE + ':preferences';
+  const CHANGE_KEY = STORAGE_NAMESPACE + ':snippets-changed';
+  const DRAFT_KEYS = {
+    suiteql: STORAGE_NAMESPACE + ':draft:suiteql',
+    script: STORAGE_NAMESPACE + ':draft:script'
+  };
+  const SNIPPET_KEY_PREFIX = STORAGE_NAMESPACE + ':snippet:';
   let queryEditor = null;
   let logRows = [];
   let logPage = 0;
@@ -326,7 +374,334 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     element.className = 'nsa-status' + (type ? ' ' + type : '');
   }
 
-  function switchTool(toolName) {
+  function getStorageApi() {
+    if (typeof GM === 'undefined' || !GM
+      || typeof GM.getValue !== 'function'
+      || typeof GM.setValue !== 'function'
+      || typeof GM.listValues !== 'function'
+      || typeof GM.deleteValue !== 'function'
+      || typeof GM.addValueChangeListener !== 'function') {
+      throw new Error('Tampermonkey storage is unavailable. Enable the userscript storage permissions and reload NetSuite.');
+    }
+    return GM;
+  }
+
+  function setStorageNotice(message, isError) {
+    const status = $('#nsa-storage-status');
+    status.textContent = message;
+    status.style.color = isError ? '#b91c1c' : '';
+  }
+
+  function getSnippetControls(tool) {
+    const prefix = tool === 'suiteql' ? 'nsa-suiteql' : 'nsa-script';
+    return {
+      select: $('#' + prefix + '-snippets'),
+      name: $('#' + prefix + '-snippet-name'),
+      load: $('#' + prefix + '-load'),
+      save: $('#' + prefix + '-save'),
+      update: $('#' + prefix + '-update'),
+      remove: $('#' + prefix + '-delete')
+    };
+  }
+
+  function updateSnippetControlState(tool) {
+    const controls = getSnippetControls(tool);
+    const hasSelection = Boolean(selectedSnippetIds[tool] && snippetsByTool[tool].has(selectedSnippetIds[tool]));
+    controls.select.disabled = !storageAvailable;
+    controls.name.disabled = !storageAvailable;
+    controls.load.disabled = !storageAvailable || !hasSelection;
+    controls.save.disabled = !storageAvailable;
+    controls.update.disabled = !storageAvailable || !hasSelection;
+    controls.remove.disabled = !storageAvailable || !hasSelection;
+  }
+
+  function validatePreferences(value) {
+    if (!value || value.version !== 1 || !['suiteql', 'script', 'logs'].includes(value.activeTool)) {
+      throw new Error('Saved toolkit preferences have an unsupported format.');
+    }
+    return { version: 1, activeTool: value.activeTool };
+  }
+
+  function validateSnippet(value, id) {
+    if (!value || value.version !== 1 || !['suiteql', 'script'].includes(value.type)
+      || typeof value.name !== 'string' || !value.name.trim()
+      || typeof value.content !== 'string'
+      || !Number.isFinite(value.createdAt) || !Number.isFinite(value.updatedAt)) {
+      throw new Error('A saved snippet has an unsupported format (' + id + ').');
+    }
+    return {
+      id,
+      version: 1,
+      type: value.type,
+      name: value.name,
+      content: value.content,
+      createdAt: value.createdAt,
+      updatedAt: value.updatedAt
+    };
+  }
+
+  async function refreshSnippetOptions(tool) {
+    const storage = getStorageApi();
+    const keys = await storage.listValues();
+    const records = new Map();
+    for (const key of keys.filter(item => item.startsWith(SNIPPET_KEY_PREFIX))) {
+      const id = key.slice(SNIPPET_KEY_PREFIX.length);
+      const value = validateSnippet(await storage.getValue(key), id);
+      if (value.type === tool) records.set(id, value);
+    }
+    snippetsByTool[tool] = records;
+    const controls = getSnippetControls(tool);
+    const previousSelectedId = selectedSnippetIds[tool];
+    const selectedId = records.has(selectedSnippetIds[tool]) ? selectedSnippetIds[tool] : '';
+    selectedSnippetIds[tool] = selectedId;
+    controls.select.replaceChildren(new Option(tool === 'suiteql' ? 'Saved SuiteQL snippets…' : 'Saved SuiteScript snippets…', ''));
+    Array.from(records.values())
+      .sort((first, second) => first.name.localeCompare(second.name))
+      .forEach(snippet => controls.select.add(new Option(snippet.name, snippet.id)));
+    controls.select.value = selectedId;
+    if (selectedId && document.activeElement !== controls.name) controls.name.value = records.get(selectedId).name;
+    else if (!selectedId && previousSelectedId) controls.name.value = '';
+    updateSnippetControlState(tool);
+  }
+
+  async function signalSnippetChange() {
+    await getStorageApi().setValue(CHANGE_KEY, {
+      changedAt: Date.now(),
+      nonce: window.crypto.randomUUID()
+    });
+  }
+
+  async function saveSnippet(tool, updateSelected) {
+    const storage = getStorageApi();
+    const controls = getSnippetControls(tool);
+    const editor = tool === 'suiteql' ? queryEditor : scriptEditor;
+    const name = controls.name.value.trim();
+    const content = editor ? editor.getValue() : '';
+    if (!name) {
+      setStorageNotice('Enter a name for the snippet.', true);
+      controls.name.focus();
+      return;
+    }
+    if (!content.trim()) {
+      setStorageNotice('Enter some code before saving a snippet.', true);
+      return;
+    }
+
+    const selectedId = selectedSnippetIds[tool];
+    const existing = updateSelected && selectedId ? snippetsByTool[tool].get(selectedId) : null;
+    const id = existing ? existing.id : window.crypto.randomUUID();
+    const now = Date.now();
+    const snippet = {
+      version: 1,
+      type: tool,
+      name,
+      content,
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now
+    };
+    await storage.setValue(SNIPPET_KEY_PREFIX + id, snippet);
+    selectedSnippetIds[tool] = id;
+    await signalSnippetChange();
+    await refreshSnippetOptions(tool);
+    setStorageNotice('Snippet saved for this NetSuite account.', false);
+  }
+
+  async function deleteSnippet(tool) {
+    const selectedId = selectedSnippetIds[tool];
+    const snippet = snippetsByTool[tool].get(selectedId);
+    if (!snippet || !window.confirm('Delete the saved snippet "' + snippet.name + '"?')) return;
+    await getStorageApi().deleteValue(SNIPPET_KEY_PREFIX + selectedId);
+    selectedSnippetIds[tool] = '';
+    await signalSnippetChange();
+    await refreshSnippetOptions(tool);
+    setStorageNotice('Snippet deleted.', false);
+  }
+
+  function setupSnippetControls(tool) {
+    const controls = getSnippetControls(tool);
+    controls.select.addEventListener('change', () => {
+      selectedSnippetIds[tool] = controls.select.value;
+      const snippet = snippetsByTool[tool].get(selectedSnippetIds[tool]);
+      controls.name.value = snippet ? snippet.name : '';
+      updateSnippetControlState(tool);
+    });
+    controls.load.addEventListener('click', () => {
+      const snippet = snippetsByTool[tool].get(selectedSnippetIds[tool]);
+      const editor = tool === 'suiteql' ? queryEditor : scriptEditor;
+      if (!snippet || !editor) return;
+      editor.setValue(snippet.content);
+      setStorageNotice('Loaded "' + snippet.name + '".', false);
+    });
+    controls.save.addEventListener('click', () => {
+      void saveSnippet(tool, false).catch(error => setStorageNotice('Could not save snippet: ' + makeStatusMessage(error), true));
+    });
+    controls.update.addEventListener('click', () => {
+      void saveSnippet(tool, true).catch(error => setStorageNotice('Could not update snippet: ' + makeStatusMessage(error), true));
+    });
+    controls.remove.addEventListener('click', () => {
+      void deleteSnippet(tool).catch(error => setStorageNotice('Could not delete snippet: ' + makeStatusMessage(error), true));
+    });
+    updateSnippetControlState(tool);
+  }
+
+  function scheduleDraftSave(tool, editor) {
+    window.clearTimeout(draftSaveTimers[tool]);
+    draftSaveTimers[tool] = window.setTimeout(async () => {
+      if (!storageAvailable) return;
+      try {
+        await persistDraft(tool, editor.getValue());
+      } catch (error) {
+        setStorageNotice('Could not save the ' + (tool === 'suiteql' ? 'SuiteQL' : 'SuiteScript') + ' draft: ' + makeStatusMessage(error), true);
+      }
+    }, 350);
+  }
+
+  async function persistDraft(tool, content) {
+    await getStorageApi().setValue(DRAFT_KEYS[tool], content);
+    savedDrafts[tool] = content;
+  }
+
+  async function exportToolkitData() {
+    const storage = getStorageApi();
+    for (const tool of ['suiteql', 'script']) {
+      const editor = tool === 'suiteql' ? queryEditor : scriptEditor;
+      if (draftSaveTimers[tool]) {
+        window.clearTimeout(draftSaveTimers[tool]);
+        delete draftSaveTimers[tool];
+      }
+      if (editor) await persistDraft(tool, editor.getValue());
+    }
+    const keys = await storage.listValues();
+    const snippets = [];
+    for (const key of keys.filter(item => item.startsWith(SNIPPET_KEY_PREFIX))) {
+      const id = key.slice(SNIPPET_KEY_PREFIX.length);
+      snippets.push(validateSnippet(await storage.getValue(key), id));
+    }
+    const backup = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      accountHostname: window.location.hostname,
+      preferences: validatePreferences(preferences),
+      drafts: {
+        suiteql: await storage.getValue(DRAFT_KEYS.suiteql, ''),
+        script: await storage.getValue(DRAFT_KEYS.script, '')
+      },
+      snippets
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'netsuite-toolkit-' + window.location.hostname + '.json';
+    shadow.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStorageNotice('Toolkit data exported.', false);
+  }
+
+  async function importToolkitData(file) {
+    if (file.size > 5 * 1024 * 1024) throw new Error('Backup file must be smaller than 5 MB.');
+    let backup;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch (_error) {
+      throw new Error('The selected file is not valid JSON.');
+    }
+    if (!backup || backup.schemaVersion !== 1 || !Array.isArray(backup.snippets)
+      || !backup.drafts || typeof backup.drafts.suiteql !== 'string'
+      || typeof backup.drafts.script !== 'string') {
+      throw new Error('This file is not a supported toolkit backup.');
+    }
+    const importedPreferences = validatePreferences(backup.preferences);
+    const importedSnippets = backup.snippets.map(snippet => {
+      if (!snippet || typeof snippet.id !== 'string') throw new Error('A backup snippet is missing its ID.');
+      return validateSnippet(snippet, snippet.id);
+    });
+    const differentAccount = backup.accountHostname && backup.accountHostname !== window.location.hostname;
+    const accountMessage = differentAccount ? ' The backup is from a different NetSuite hostname.' : '';
+    if (!window.confirm(
+      'Import ' + importedSnippets.length + ' snippet(s)? Existing snippets will be kept and imported snippets added. ' +
+      'This will replace both editor drafts and the last active tool.' + accountMessage
+    )) return;
+
+    const storage = getStorageApi();
+    for (const snippet of importedSnippets) {
+      const id = window.crypto.randomUUID();
+      await storage.setValue(SNIPPET_KEY_PREFIX + id, {
+        version: 1,
+        type: snippet.type,
+        name: snippet.name,
+        content: snippet.content,
+        createdAt: snippet.createdAt,
+        updatedAt: snippet.updatedAt
+      });
+    }
+    await persistDraft('suiteql', backup.drafts.suiteql);
+    await persistDraft('script', backup.drafts.script);
+    preferences = importedPreferences;
+    activeTool = importedPreferences.activeTool;
+    await storage.setValue(PREFERENCES_KEY, preferences);
+    if (queryEditor) queryEditor.setValue(backup.drafts.suiteql);
+    if (scriptEditor) scriptEditor.setValue(backup.drafts.script);
+    await signalSnippetChange();
+    await Promise.all([refreshSnippetOptions('suiteql'), refreshSnippetOptions('script')]);
+    if (backdrop.classList.contains('open')) await switchTool(activeTool);
+    setStorageNotice('Toolkit data imported; existing snippets were preserved.', false);
+  }
+
+  async function persistActiveTool() {
+    if (!storageAvailable) return;
+    try {
+      preferences = { version: 1, activeTool };
+      await getStorageApi().setValue(PREFERENCES_KEY, preferences);
+    } catch (error) {
+      setStorageNotice('Could not save toolkit preferences: ' + makeStatusMessage(error), true);
+    }
+  }
+
+  async function initializePersistentState() {
+    try {
+      const storage = getStorageApi();
+      const storedPreferences = await storage.getValue(PREFERENCES_KEY, { version: 1, activeTool: 'suiteql' });
+      preferences = validatePreferences(storedPreferences);
+      activeTool = preferences.activeTool;
+      for (const tool of ['suiteql', 'script']) {
+        const draft = await storage.getValue(DRAFT_KEYS[tool], null);
+        if (draft !== null && typeof draft !== 'string') throw new Error('A saved editor draft has an unsupported format.');
+        savedDrafts[tool] = draft;
+      }
+      storageAvailable = true;
+      setupSnippetControls('suiteql');
+      setupSnippetControls('script');
+      await Promise.all([refreshSnippetOptions('suiteql'), refreshSnippetOptions('script')]);
+      $('#nsa-export-data').disabled = false;
+      $('#nsa-import-data').disabled = false;
+      await storage.addValueChangeListener(CHANGE_KEY, (_key, _oldValue, _newValue, remote) => {
+        if (!remote) return;
+        void Promise.all([refreshSnippetOptions('suiteql'), refreshSnippetOptions('script')])
+          .catch(error => setStorageNotice('Could not refresh snippets from another tab: ' + makeStatusMessage(error), true));
+      });
+      await storage.addValueChangeListener(PREFERENCES_KEY, (_key, _oldValue, newValue, remote) => {
+        if (!remote) return;
+        try {
+          preferences = validatePreferences(newValue);
+          activeTool = preferences.activeTool;
+        } catch (error) {
+          setStorageNotice('Could not sync preferences from another tab: ' + makeStatusMessage(error), true);
+        }
+      });
+      setStorageNotice('Saved data is shared across tabs for this NetSuite account.', false);
+    } catch (error) {
+      storageAvailable = false;
+      updateSnippetControlState('suiteql');
+      updateSnippetControlState('script');
+      setStorageNotice('Persistent storage is unavailable: ' + makeStatusMessage(error), true);
+    }
+  }
+
+  async function switchTool(toolName) {
+    await storageReady;
     if (!toolRegistry[toolName]) return;
     activeTool = toolName;
     shadow.querySelectorAll('[data-tool]').forEach(button => {
@@ -337,12 +712,14 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     });
     $('#nsa-title').textContent = TOOL_LABELS[toolName];
     toolRegistry[toolName].init();
+    void persistActiveTool();
   }
 
-  function setOpen(open) {
+  async function setOpen(open) {
+    if (open) await storageReady;
     backdrop.classList.toggle('open', open);
     if (open) {
-      switchTool(activeTool);
+      await switchTool(activeTool);
       if (activeTool === 'suiteql' && queryEditor) queryEditor.focus();
       else if (activeTool === 'logs') $('#nsa-integration-id').focus();
       else if (scriptEditor) scriptEditor.focus();
@@ -506,13 +883,41 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     });
   }
 
-  async function loadNetSuiteModule(moduleId) {
-    const pageRequire = window.require;
-    if (typeof pageRequire === 'function') {
-      return loadNetSuiteModuleWith(pageRequire, window, moduleId);
+  const moduleLoadPromises = new Map();
+
+  function exposeNetSuiteModule(moduleId, module) {
+    let registry = pageWindow.NetSuiteModules;
+    if (registry === undefined) {
+      registry = Object.create(null);
+      pageWindow.NetSuiteModules = registry;
     }
-    const frameWindow = await getModuleFrameWindow();
-    return loadNetSuiteModuleWith(frameWindow.require, frameWindow, moduleId);
+    if (!registry || (typeof registry !== 'object' && typeof registry !== 'function')) {
+      throw new Error('Cannot expose NetSuite modules because window.NetSuiteModules is already used by a non-object value.');
+    }
+    registry[moduleId] = module;
+    return module;
+  }
+
+  async function loadNetSuiteModule(moduleId) {
+    if (moduleLoadPromises.has(moduleId)) return moduleLoadPromises.get(moduleId);
+    const loadPromise = (async () => {
+      const pageRequire = pageWindow.require;
+      let loadedModule;
+      if (typeof pageRequire === 'function') {
+        loadedModule = await loadNetSuiteModuleWith(pageRequire, pageWindow, moduleId);
+      } else {
+        const frameWindow = await getModuleFrameWindow();
+        loadedModule = await loadNetSuiteModuleWith(frameWindow.require, frameWindow, moduleId);
+      }
+      return exposeNetSuiteModule(moduleId, loadedModule);
+    })();
+    moduleLoadPromises.set(moduleId, loadPromise);
+    try {
+      return await loadPromise;
+    } catch (error) {
+      moduleLoadPromises.delete(moduleId);
+      throw error;
+    }
   }
 
   let moduleFramePromise = null;
@@ -604,7 +1009,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   function initScriptRunner() {
     if (!scriptEditor) {
       scriptEditor = CodeMirror($('#nsa-script-editor'), {
-        value: [
+        value: savedDrafts.script === null || savedDrafts.script === undefined ? [
           "// Load SuiteScript modules asynchronously, then use them in this callback.",
           "require(['N/search'], function (search) {",
           "  const result = search.create({",
@@ -614,7 +1019,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
           "  }).run().getRange({ start: 0, end: 10 });",
           "  console.log(result);",
           "});"
-        ].join('\n'),
+        ].join('\n') : savedDrafts.script,
         mode: 'javascript',
         lineNumbers: true,
         indentUnit: 2,
@@ -624,6 +1029,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       });
       scriptEditor.getInputField().id = 'nsa-script-source';
       scriptEditor.getInputField().setAttribute('aria-label', 'JavaScript SuiteScript source');
+      scriptEditor.on('change', editor => scheduleDraftSave('script', editor));
     }
     $('#nsa-script-run').onclick = runSuiteScript;
     $('#nsa-script-clear').onclick = () => {
@@ -940,7 +1346,9 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
   function initSuiteQL() {
     if (!queryEditor) {
       queryEditor = CodeMirror($('#nsa-query-editor'), {
-        value: 'SELECT id, tranid\nFROM transaction\nWHERE ROWNUM <= 10',
+        value: savedDrafts.suiteql === null || savedDrafts.suiteql === undefined
+          ? 'SELECT id, tranid\nFROM transaction\nWHERE ROWNUM <= 10'
+          : savedDrafts.suiteql,
         mode: 'netsuite-sql',
         lineNumbers: true,
         indentUnit: 2,
@@ -956,6 +1364,7 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
           container: backdrop
         }
       });
+      queryEditor.on('change', editor => scheduleDraftSave('suiteql', editor));
       queryEditor.on('inputRead', (editor, change) => {
         if (!change.text || !change.text.length) return;
         const typed = change.text[change.text.length - 1];
@@ -1530,6 +1939,18 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
     if (event.target === $('#nsa-palette-backdrop')) closeCommandPalette();
   });
 
+  $('#nsa-export-data').addEventListener('click', () => {
+    void exportToolkitData().catch(error => setStorageNotice('Could not export toolkit data: ' + makeStatusMessage(error), true));
+  });
+  $('#nsa-import-data').addEventListener('click', () => $('#nsa-import-file').click());
+  $('#nsa-import-file').addEventListener('change', event => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    void importToolkitData(file)
+      .catch(error => setStorageNotice('Could not import toolkit data: ' + makeStatusMessage(error), true))
+      .finally(() => { event.target.value = ''; });
+  });
+
   shadow.querySelectorAll('[data-tool]').forEach(button => {
     button.addEventListener('click', () => switchTool(button.dataset.tool));
   });
@@ -1592,4 +2013,5 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
 
   $('#nsa-query-results').replaceChildren();
   $('#nsa-log-results').replaceChildren();
+  storageReady = initializePersistentState();
 })();
