@@ -12,8 +12,8 @@ await build({
     js: `// ==UserScript==
 // @name         NetSuite Admin and Developer Toolkit
 // @namespace    https://github.com/JustTanwa/netsuite-integration-log-viewer
-// @version      1.5.1
-// @description  A browser console for SuiteQL, SuiteScript, and integration log inspection.
+// @version      1.6.0
+// @description  NetSuite developer toolkit with SuiteQL, SuiteScript, File Cabinet, logs, and local AI chat.
 // @match        https://*.netsuite.com/*
 // @run-at       document-idle
 // @grant        GM.getValue
@@ -21,7 +21,10 @@ await build({
 // @grant        GM.listValues
 // @grant        GM.deleteValue
 // @grant        GM.addValueChangeListener
+// @grant        GM.xmlHttpRequest
 // @grant        unsafeWindow
+// @connect      127.0.0.1
+// @connect      localhost
 // @noframes
 // ==/UserScript==
 // CodeMirror is MIT-licensed; see THIRD_PARTY_LICENSES.md.`
