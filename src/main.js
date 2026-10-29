@@ -131,6 +131,17 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-terminal-form { display: flex; gap: 8px; margin-top: 10px; }
       .nsa-terminal-form .nsa-input { flex: 1; border-color: #334155; color: #e2e8f0; background: #0f172a; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
       .nsa-terminal-form .nsa-input::placeholder { color: #94a3b8; }
+      .nsa-ai-chat { display: grid; gap: 10px; max-height: 48vh; overflow: auto; margin-top: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: #f8fafc; }
+      .nsa-ai-message { max-width: 92%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #334155; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+      .nsa-ai-message.user { justify-self: end; border-color: #cbd5e1; background: #eef2ff; }
+      .nsa-ai-message.assistant { justify-self: start; }
+      .nsa-ai-config { display: grid; grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr); gap: 12px; }
+      .nsa-ai-config .full { grid-column: 1 / -1; }
+      .nsa-ai-input { min-height: 88px; resize: vertical; }
+      @media (max-width: 820px) {
+        .nsa-ai-config { grid-template-columns: 1fr; }
+        .nsa-ai-config .full { grid-column: auto; }
+      }
       .nsa-palette-backdrop { position: fixed; inset: 0; z-index: 2147483001; display: none; align-items: flex-start; justify-content: center; padding: 15vh 20px 20px; background: rgba(2, 6, 23, .48); backdrop-filter: blur(3px); }
       .nsa-palette-backdrop.open { display: flex; }
       .nsa-palette { width: min(560px, 100%); max-height: min(70vh, 620px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 11px; background: #fff; box-shadow: 0 24px 80px rgba(2, 6, 23, .24); }
@@ -232,6 +243,10 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
             <button type="button" data-tool="terminal">
               <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="m8 12 2 2-2 2m5 0h3"></path></svg>
               <span>File Cabinet Console</span>
+            </button>
+            <button type="button" data-tool="ai">
+              <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"></path><circle cx="12" cy="12" r="4"></circle></svg>
+              <span>AI Assistant</span>
             </button>
           </nav>
           <details class="nsa-data-menu">
@@ -380,6 +395,47 @@ Type "help" to list commands.
                 </div>
               </div>
             </section>
+            <section class="nsa-view" data-view="ai">
+              <div class="nsa-card">
+                <div class="nsa-card-head">
+                  <h2>SuiteCloud Developer Assistant</h2>
+                  <span class="nsa-result-meta">OpenAI-compatible · local proxy</span>
+                </div>
+                <div class="nsa-card-body">
+                  <div class="nsa-warning">Start the SuiteCloud CLI proxy separately before sending requests. Prompts are sent to the configured NetSuite account's Developer Assistant.</div>
+                  <div class="nsa-ai-config">
+                    <div>
+                      <label class="nsa-label" for="nsa-ai-base-url">Proxy base URL</label>
+                      <input id="nsa-ai-base-url" class="nsa-input" type="url" spellcheck="false">
+                    </div>
+                    <div>
+                      <label class="nsa-label" for="nsa-ai-model">Model</label>
+                      <input id="nsa-ai-model" class="nsa-input" type="text" value="NetSuite">
+                    </div>
+                    <div class="full">
+                      <label class="nsa-label" for="nsa-ai-api-key">Proxy API key</label>
+                      <input id="nsa-ai-api-key" class="nsa-input" type="password" autocomplete="new-password" placeholder="Paste key from suitecloud proxy:generatekey">
+                    </div>
+                  </div>
+                  <div class="nsa-query-actions">
+                    <button type="button" id="nsa-ai-save-config" class="nsa-button">Save connection settings</button>
+                    <button type="button" id="nsa-ai-clear-key" class="nsa-button">Forget API key</button>
+                    <button type="button" id="nsa-ai-clear-chat" class="nsa-button">Clear chat</button>
+                    <span id="nsa-ai-connection-status" class="nsa-muted">Not configured</span>
+                  </div>
+                  <div class="nsa-muted">The API key is kept in Tampermonkey storage and is excluded from toolkit exports. This is local browser storage, not an operating-system credential vault.</div>
+                  <div id="nsa-ai-chat" class="nsa-ai-chat" role="log" aria-live="polite" aria-label="AI conversation"></div>
+                  <form id="nsa-ai-form" class="nsa-terminal-form">
+                    <textarea id="nsa-ai-prompt" class="nsa-input nsa-ai-input" maxlength="12000" aria-label="Message to NetSuite Developer Assistant" placeholder="Ask a NetSuite development question…"></textarea>
+                    <div style="display:grid;align-content:end;gap:8px;">
+                      <button type="submit" id="nsa-ai-send" class="nsa-button primary">Send</button>
+                      <button type="button" id="nsa-ai-cancel" class="nsa-button" disabled>Cancel</button>
+                    </div>
+                  </form>
+                  <div id="nsa-ai-status" class="nsa-status" role="status"></div>
+                </div>
+              </div>
+            </section>
           </div>
         </main>
       </div>
@@ -409,7 +465,7 @@ Type "help" to list commands.
 
   const $ = selector => shadow.querySelector(selector);
   const backdrop = $('.nsa-backdrop');
-  const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs', terminal: 'File Cabinet Console' };
+  const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs', terminal: 'File Cabinet Console', ai: 'AI Assistant' };
   const pageWindow = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
   const FIELD_DEFINITION_TYPES = {
     custbody: { searchType: 'transactionbodycustomfield', path: '/app/common/custom/bodycustfield.nl' },
@@ -435,13 +491,20 @@ Type "help" to list commands.
     suiteql: { init: initSuiteQL },
     script: { init: initScriptRunner },
     logs: { init: initLogs },
-    terminal: { init: initFileCabinetTerminal }
+    terminal: { init: initFileCabinetTerminal },
+    ai: { init: initAIAssistant }
   };
 
   let activeTool = 'suiteql';
   let storageReady = Promise.resolve();
   let storageAvailable = false;
-  let preferences = { version: 1, activeTool: 'suiteql', layout: 'bottom' };
+  let preferences = {
+    version: 1,
+    activeTool: 'suiteql',
+    layout: 'bottom',
+    aiBaseUrl: 'http://127.0.0.1:8383/api/internal/devassist',
+    aiModel: 'NetSuite'
+  };
   let savedDrafts = {};
   const selectedSnippetIds = { suiteql: '', script: '' };
   const snippetsByTool = { suiteql: new Map(), script: new Map() };
@@ -477,6 +540,13 @@ Type "help" to list commands.
   let lastTerminalResult = '';
   const CUSTOM_FIELD_DEFINITION_CACHE = new Map();
   const CUSTOM_FIELD_DEFINITION_CACHE_TTL = 1000 * 60 * 60 * 24;
+  let aiApiKey = '';
+  let aiConversation = [];
+  let activeAIRequest = null;
+  let aiRequestRunning = false;
+  let aiUIInitialized = false;
+  const DEFAULT_AI_BASE_URL = 'http://127.0.0.1:8383/api/internal/devassist';
+  const AI_API_KEY = STORAGE_NAMESPACE + ':suitecloud-proxy-api-key';
 
   function setStatus(element, message, type) {
     element.textContent = message || '';
@@ -745,14 +815,19 @@ Type "help" to list commands.
   }
 
   function validatePreferences(value) {
-    if (!value || value.version !== 1 || !['suiteql', 'script', 'logs', 'terminal'].includes(value.activeTool)) {
+    if (!value || value.version !== 1 || !['suiteql', 'script', 'logs', 'terminal', 'ai'].includes(value.activeTool)) {
       throw new Error('Saved toolkit preferences have an unsupported format.');
     }
     const layout = value.layout === undefined ? 'bottom' : value.layout;
     if (!['bottom', 'left', 'floating'].includes(layout)) {
       throw new Error('Saved toolkit position has an unsupported format.');
     }
-    return { version: 1, activeTool: value.activeTool, layout };
+    const aiBaseUrl = typeof value.aiBaseUrl === 'string' ? value.aiBaseUrl : DEFAULT_AI_BASE_URL;
+    const aiModel = typeof value.aiModel === 'string' && value.aiModel.trim() ? value.aiModel.trim() : 'NetSuite';
+    if (aiBaseUrl.length > 500 || aiModel.length > 100) {
+      throw new Error('Saved AI proxy settings exceed the supported size.');
+    }
+    return { version: 1, activeTool: value.activeTool, layout, aiBaseUrl, aiModel };
   }
 
   function applyLayout(layout) {
@@ -774,6 +849,288 @@ Type "help" to list commands.
     } catch (error) {
       setStorageNotice('Could not save toolkit position: ' + makeStatusMessage(error), true);
     }
+  }
+
+  function validateAIBaseUrl(value) {
+    let url;
+    try {
+      url = new URL(value);
+    } catch (_error) {
+      throw new Error('Enter a valid SuiteCloud proxy base URL.');
+    }
+    const allowedHosts = new Set(['127.0.0.1', 'localhost']);
+    if (url.protocol !== 'http:' || !allowedHosts.has(url.hostname)
+      || !url.port || Number(url.port) < 1024 || Number(url.port) > 65535
+      || url.username || url.password || url.search || url.hash
+      || !['/api/internal/devassist', '/api/internal/devassist/'].includes(url.pathname)) {
+      throw new Error('For security, the proxy URL must use http://127.0.0.1:<port>/api/internal/devassist (or localhost), with a port from 1024 to 65535.');
+    }
+    return url.origin + '/api/internal/devassist';
+  }
+
+  function updateAIConnectionStatus() {
+    const status = $('#nsa-ai-connection-status');
+    if (!storageAvailable) {
+      status.textContent = 'Tampermonkey storage unavailable';
+      return;
+    }
+    status.textContent = aiApiKey ? 'Settings saved · proxy availability checked on send' : 'API key required';
+  }
+
+  function appendAIMessage(role, content) {
+    const message = document.createElement('div');
+    message.className = 'nsa-ai-message ' + role;
+    message.textContent = content;
+    $('#nsa-ai-chat').appendChild(message);
+    const messages = $('#nsa-ai-chat').children;
+    while (messages.length > 40) messages[0].remove();
+    $('#nsa-ai-chat').scrollTop = $('#nsa-ai-chat').scrollHeight;
+  }
+
+  function extractAIStreamContent(rawText) {
+    if (typeof rawText !== 'string' || !rawText.trim()) return '';
+    let result = '';
+    const blocks = rawText.split(/\r?\n\r?\n/);
+    for (const block of blocks) {
+      const lines = block.split(/\r?\n/);
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(payload);
+          const chunk = parsed && parsed.choices && parsed.choices[0]
+            && parsed.choices[0].delta && typeof parsed.choices[0].delta.content === 'string'
+            ? parsed.choices[0].delta.content
+            : '';
+          if (chunk) result += chunk;
+        } catch (_error) {
+          // Ignore malformed SSE chunks; NetSuite may emit heartbeat or other non-JSON events.
+        }
+      }
+    }
+    return result;
+  }
+
+  function requestAICompletion(baseUrl, apiKey, payload) {
+    if (typeof GM === 'undefined' || !GM || typeof GM.xmlHttpRequest !== 'function') {
+      return Promise.reject(new Error('Tampermonkey cross-origin request permission is unavailable.'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        activeAIRequest = null;
+        if (error) reject(error);
+        else resolve(value);
+      };
+      const handleResponse = response => {
+        const rawText = typeof response.responseText === 'string' ? response.responseText : '';
+        if (rawText && rawText.length > 2 * 1024 * 1024) {
+          finish(new Error('The SuiteCloud proxy response exceeded the 2 MB safety limit.'));
+          return;
+        }
+
+        const headerText = typeof response.responseHeaders === 'string' ? response.responseHeaders : '';
+        const isEventStream = /text\/event-stream/i.test(headerText)
+          || /text\/event-stream/i.test(rawText)
+          || /\bdata:\s*\{/.test(rawText)
+          || /\bevent:\s*null\b/i.test(rawText);
+
+        let body;
+        try {
+          body = isEventStream ? { choices: [{ message: { content: extractAIStreamContent(rawText) } }] } : JSON.parse(rawText || '{}');
+        } catch (_error) {
+          finish(new Error('The SuiteCloud proxy returned an invalid JSON response (HTTP ' + response.status + ').'));
+          return;
+        }
+        if (response.status < 200 || response.status >= 300) {
+          const detail = body && body.error && body.error.message;
+          finish(new Error('SuiteCloud proxy request failed (HTTP ' + response.status + ').'
+            + (detail ? ' ' + String(detail).slice(0, 800) : '')));
+          return;
+        }
+        const choice = body && Array.isArray(body.choices) && body.choices[0];
+        const content = choice && choice.message && choice.message.content;
+        if (typeof content === 'string') {
+          finish(null, content);
+        } else if (Array.isArray(content)) {
+          const text = content.filter(part => part && typeof part.text === 'string')
+            .map(part => part.text).join('');
+          finish(null, text);
+        } else {
+          finish(new Error('The SuiteCloud proxy response did not include choices[0].message.content.'));
+        }
+      };
+      try {
+        const request = GM.xmlHttpRequest({
+          method: 'POST',
+          url: baseUrl + '/chat/completions',
+          headers: {
+            Authorization: 'Bearer ' + apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          data: JSON.stringify(payload),
+          timeout: 120000,
+          anonymous: true,
+          onload: handleResponse,
+          onerror() {
+            finish(new Error('Could not reach the local SuiteCloud proxy. Confirm it is running on the configured port.'));
+          },
+          ontimeout() {
+            finish(new Error('The SuiteCloud proxy request timed out after 120 seconds.'));
+          },
+          onabort() {
+            finish(new Error('Request cancelled.'));
+          }
+        });
+        activeAIRequest = request;
+        if (request && typeof request.then === 'function') {
+          request.then(handleResponse, error => {
+            finish(new Error(error && error.message ? error.message : 'Could not reach the local SuiteCloud proxy.'));
+          });
+        }
+      } catch (error) {
+        finish(error);
+      }
+    });
+  }
+
+  async function sendAIMessage(prompt) {
+    let baseUrl;
+    let model;
+    try {
+      baseUrl = validateAIBaseUrl(preferences.aiBaseUrl);
+      if (!aiApiKey) throw new Error('Save a SuiteCloud proxy API key before sending messages.');
+      model = preferences.aiModel.trim();
+      if (!model || model.length > 100) throw new Error('Model name must be between 1 and 100 characters.');
+    } catch (error) {
+      if (!$('#nsa-ai-prompt').value) $('#nsa-ai-prompt').value = prompt;
+      setStatus($('#nsa-ai-status'), makeStatusMessage(error), 'error');
+      return;
+    }
+    const context = aiConversation.slice(-20);
+    const payload = {
+      model,
+      messages: [...context, { role: 'user', content: prompt }],
+      max_tokens: 2048,
+      stream: false
+    };
+    aiRequestRunning = true;
+    $('#nsa-ai-send').disabled = true;
+    $('#nsa-ai-cancel').disabled = false;
+    setStatus($('#nsa-ai-status'), 'Sending request to the local SuiteCloud proxy…', 'info');
+    appendAIMessage('user', prompt);
+    try {
+      const answer = await requestAICompletion(baseUrl, aiApiKey, payload);
+      aiConversation.push({ role: 'user', content: prompt }, { role: 'assistant', content: answer });
+      aiConversation = aiConversation.slice(-20);
+      appendAIMessage('assistant', answer);
+      setStatus($('#nsa-ai-status'), 'Response received from the NetSuite Developer Assistant.', 'success');
+    } catch (error) {
+      if (!$('#nsa-ai-prompt').value) $('#nsa-ai-prompt').value = prompt;
+      if (makeStatusMessage(error) === 'Request cancelled.') {
+        setStatus($('#nsa-ai-status'), 'Request cancelled.', 'info');
+      } else {
+        setStatus($('#nsa-ai-status'), makeStatusMessage(error), 'error');
+      }
+    } finally {
+      aiRequestRunning = false;
+      activeAIRequest = null;
+      $('#nsa-ai-send').disabled = false;
+      $('#nsa-ai-cancel').disabled = true;
+    }
+  }
+
+  async function saveAISettings() {
+    try {
+      const baseUrl = validateAIBaseUrl($('#nsa-ai-base-url').value.trim());
+      const model = $('#nsa-ai-model').value.trim();
+      if (!model || model.length > 100) throw new Error('Model name must be between 1 and 100 characters.');
+      const keyInput = $('#nsa-ai-api-key');
+      const newKey = keyInput.value.trim();
+      if (newKey.length > 1024) throw new Error('API key is too long.');
+      if (newKey) {
+        await getStorageApi().setValue(AI_API_KEY, newKey);
+        aiApiKey = newKey;
+        keyInput.value = '';
+        keyInput.placeholder = 'Saved key retained; enter a new key to replace it';
+      }
+      preferences = { ...preferences, version: 1, aiBaseUrl: baseUrl, aiModel: model };
+      await getStorageApi().setValue(PREFERENCES_KEY, preferences);
+      $('#nsa-ai-base-url').value = baseUrl;
+      updateAIConnectionStatus();
+      setStatus($('#nsa-ai-status'), newKey || aiApiKey
+        ? 'Connection settings saved. The proxy will be tested when you send a message.'
+        : 'Proxy settings saved. Add the API key from suitecloud proxy:generatekey.',
+      newKey || aiApiKey ? 'success' : 'info');
+    } catch (error) {
+      setStatus($('#nsa-ai-status'), makeStatusMessage(error), 'error');
+    }
+  }
+
+  async function forgetAIKey() {
+    if (!aiApiKey) {
+      setStatus($('#nsa-ai-status'), 'No API key is saved.', 'info');
+      return;
+    }
+    if (!window.confirm('Remove the SuiteCloud proxy API key from Tampermonkey storage?')) return;
+    try {
+      await getStorageApi().deleteValue(AI_API_KEY);
+      aiApiKey = '';
+      $('#nsa-ai-api-key').value = '';
+      $('#nsa-ai-api-key').placeholder = 'Paste key from suitecloud proxy:generatekey';
+      updateAIConnectionStatus();
+      setStatus($('#nsa-ai-status'), 'Saved API key removed.', 'success');
+    } catch (error) {
+      setStatus($('#nsa-ai-status'), 'Could not remove API key: ' + makeStatusMessage(error), 'error');
+    }
+  }
+
+  function initAIAssistant() {
+    if (!aiUIInitialized) {
+      $('#nsa-ai-base-url').value = preferences.aiBaseUrl;
+      $('#nsa-ai-model').value = preferences.aiModel;
+      $('#nsa-ai-api-key').placeholder = aiApiKey
+        ? 'Saved key retained; enter a new key to replace it'
+        : 'Paste key from suitecloud proxy:generatekey';
+      $('#nsa-ai-save-config').onclick = saveAISettings;
+      $('#nsa-ai-clear-key').onclick = forgetAIKey;
+      $('#nsa-ai-clear-chat').onclick = () => {
+        if (aiRequestRunning) return;
+        aiConversation = [];
+        $('#nsa-ai-chat').replaceChildren();
+        setStatus($('#nsa-ai-status'), 'Conversation cleared from this tab.', 'success');
+      };
+      $('#nsa-ai-form').onsubmit = event => {
+        event.preventDefault();
+        if (aiRequestRunning) return;
+        const prompt = $('#nsa-ai-prompt').value.trim();
+        if (!prompt) {
+          setStatus($('#nsa-ai-status'), 'Enter a message before sending.', 'error');
+          return;
+        }
+        if (prompt.length > 12000) {
+          setStatus($('#nsa-ai-status'), 'Messages are limited to 12,000 characters.', 'error');
+          return;
+        }
+        $('#nsa-ai-prompt').value = '';
+        void sendAIMessage(prompt);
+      };
+      $('#nsa-ai-prompt').addEventListener('keydown', event => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          $('#nsa-ai-form').requestSubmit();
+        }
+      });
+      $('#nsa-ai-cancel').onclick = () => {
+        if (activeAIRequest && typeof activeAIRequest.abort === 'function') activeAIRequest.abort();
+      };
+      aiUIInitialized = true;
+    }
+    updateAIConnectionStatus();
   }
 
   function validateSnippet(value, id) {
@@ -997,6 +1354,11 @@ Type "help" to list commands.
     activeTool = importedPreferences.activeTool;
     applyLayout(importedPreferences.layout);
     await storage.setValue(PREFERENCES_KEY, preferences);
+    if (aiUIInitialized) {
+      $('#nsa-ai-base-url').value = preferences.aiBaseUrl;
+      $('#nsa-ai-model').value = preferences.aiModel;
+      updateAIConnectionStatus();
+    }
     if (queryEditor) queryEditor.setValue(backup.drafts.suiteql);
     if (scriptEditor) scriptEditor.setValue(backup.drafts.script);
     await signalSnippetChange();
@@ -1018,10 +1380,18 @@ Type "help" to list commands.
   async function initializePersistentState() {
     try {
       const storage = getStorageApi();
-      const storedPreferences = await storage.getValue(PREFERENCES_KEY, { version: 1, activeTool: 'suiteql', layout: 'bottom' });
+      const storedPreferences = await storage.getValue(PREFERENCES_KEY, {
+        version: 1,
+        activeTool: 'suiteql',
+        layout: 'bottom',
+        aiBaseUrl: DEFAULT_AI_BASE_URL,
+        aiModel: 'NetSuite'
+      });
       preferences = validatePreferences(storedPreferences);
       activeTool = preferences.activeTool;
       applyLayout(preferences.layout);
+      aiApiKey = await storage.getValue(AI_API_KEY, '');
+      if (typeof aiApiKey !== 'string') throw new Error('The saved SuiteCloud proxy API key has an unsupported format.');
       for (const tool of ['suiteql', 'script']) {
         const draft = await storage.getValue(DRAFT_KEYS[tool], null);
         if (draft !== null && typeof draft !== 'string') throw new Error('A saved editor draft has an unsupported format.');
@@ -1044,8 +1414,29 @@ Type "help" to list commands.
           preferences = validatePreferences(newValue);
           activeTool = preferences.activeTool;
           applyLayout(preferences.layout);
+          if (aiUIInitialized && shadow.activeElement !== $('#nsa-ai-base-url')) {
+            $('#nsa-ai-base-url').value = preferences.aiBaseUrl;
+          }
+          if (aiUIInitialized && shadow.activeElement !== $('#nsa-ai-model')) {
+            $('#nsa-ai-model').value = preferences.aiModel;
+          }
         } catch (error) {
           setStorageNotice('Could not sync preferences from another tab: ' + makeStatusMessage(error), true);
+        }
+      });
+      await storage.addValueChangeListener(AI_API_KEY, (_key, _oldValue, newValue, remote) => {
+        if (!remote) return;
+        if (newValue !== undefined && typeof newValue !== 'string') {
+          setStatus($('#nsa-ai-status'), 'The API key changed in another tab, but has an unsupported format.', 'error');
+          return;
+        }
+        aiApiKey = newValue || '';
+        if (aiUIInitialized) {
+          $('#nsa-ai-api-key').value = '';
+          $('#nsa-ai-api-key').placeholder = aiApiKey
+            ? 'Saved key retained; enter a new key to replace it'
+            : 'Paste key from suitecloud proxy:generatekey';
+          updateAIConnectionStatus();
         }
       });
       setStorageNotice('Saved data is shared across tabs for this NetSuite account.', false);
@@ -1081,6 +1472,8 @@ Type "help" to list commands.
       await switchTool(activeTool);
       if (activeTool === 'suiteql' && queryEditor) queryEditor.focus();
       else if (activeTool === 'logs') $('#nsa-integration-id').focus();
+      else if (activeTool === 'terminal') $('#nsa-terminal-input').focus();
+      else if (activeTool === 'ai') $('#nsa-ai-prompt').focus();
       else if (scriptEditor) scriptEditor.focus();
     } else {
       $('#nsa-detail-backdrop').classList.remove('open');

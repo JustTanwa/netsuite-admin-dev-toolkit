@@ -1,6 +1,6 @@
 # NetSuite Admin and Developer Toolkit
 
-A Tampermonkey userscript that adds a keyboard-launched developer console to NetSuite. It includes SuiteQL, a SuiteScript module runner, and integration-log browsing for SOAP, REST, and RESTlet logs.
+A Tampermonkey userscript that adds a keyboard-launched developer console to NetSuite. It includes SuiteQL, a SuiteScript module runner, integration-log browsing for SOAP, REST, and RESTlet logs, a File Cabinet console, and an AI interface for the SuiteCloud Developer Assistant proxy.
 
 ## Install and use
 
@@ -63,6 +63,25 @@ When a NetSuite field-help dialog displays a custom field ID, the toolkit adds a
 
 The **File Cabinet Console** is available in the toolkit and shares its read-only command handlers with the command palette. Supported commands are `help`, `pwd`, `ls [folder ID]`, `cd <folder ID>`, `find <name>`, and `open <folder ID>`. Folder listings and file searches use SuiteQL through the current session's `N/query` module and show up to 100 results per result type. The root folder (`-63`) is listed using top-level folders (`istoplevel = 'T'`) or folders with no parent. `open` navigates to the corresponding NetSuite File Cabinet folder page. Commands are loaded on demand and remain subject to the active role's permissions. The terminal keeps command history for the current tab; use the up/down arrow keys to recall commands and Tab to complete command names.
 
+### AI Assistant
+
+The AI Assistant calls Oracle's OpenAI-compatible SuiteCloud Developer Assistant proxy. It does not start the CLI or perform OAuth in the browser. Install the latest SuiteCloud CLI for Node.js and use its browser-based account setup to configure the account/auth ID first:
+
+```powershell
+suitecloud account:setup
+suitecloud proxy:generatekey
+```
+
+`account:setup` uses the CLI's browser-based OAuth flow and configures an auth ID. Oracle displays the proxy API key only once; keep it safe. Then start the proxy in a PowerShell terminal from this repository:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-suitecloud-proxy.ps1 -AuthId your-auth-id -Port 8383
+```
+
+The launcher checks `suitecloud --version` and refuses to start the proxy below version `3.0.0`. It then runs Oracle's `suitecloud proxy:start --authid … --port …`, which remains active in that terminal until stopped. The CLI proxy must be running before sending AI requests. Enter the generated key in the AI Assistant and save the connection settings. The default OpenAI-compatible base URL is `http://127.0.0.1:8383/api/internal/devassist` and the default model is `NetSuite`; requests use `POST /chat/completions`. See Oracle's documentation for [proxy:start](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_9101043487.html) and [proxy:generatekey](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_26100955155.html).
+
+The userscript sends requests only to `127.0.0.1` or `localhost` and uses Tampermonkey's cross-origin request API. Chat is non-streaming in this initial implementation, limits each prompt to 12,000 characters, retains only the last 20 successful messages for in-tab context, and allows one request at a time with cancellation and a 120-second timeout. Conversation history is in memory for the current tab only. The API key is stored in Tampermonkey storage, is not exposed on the NetSuite page or included in toolkit exports, and is not an OS credential-vault secret. Forget it in the UI to remove the stored key. Generating a new CLI key revokes the prior one, so avoid regenerating it unnecessarily.
+
 ### Integration Logs
 
 The tool loads integration names and IDs from `/app/common/integration/integrapplist.nl` using the active session. Choose SOAP, REST, or RESTlet logs and select an integration from the dropdown. Log rows can be paged, filtered, and sorted; request and response payloads open inline.
@@ -88,6 +107,9 @@ Tools are registered in `toolRegistry` and share the console shell and filterabl
 ## Security and limitations
 
 - The userscript makes no third-party network requests. It uses same-origin NetSuite pages and the current authenticated session.
+- AI prompts are sent to the locally running SuiteCloud Developer Assistant proxy and then handled by the configured NetSuite account service.
+- The AI Assistant does not start local processes or initiate CLI OAuth; account setup and proxy startup are explicit local CLI steps.
+- AI proxy requests are restricted to HTTP loopback hosts; do not configure a non-local proxy.
 - SuiteQL and SuiteScript execution are subject to the current role's permissions.
 - NetSuite does not guarantee that `require()` or `N/query` is exposed on UI pages or that the preferences page can be embedded. Failure is surfaced to the user.
 - Saved search and script navigation uses the current NetSuite account.
