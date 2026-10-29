@@ -1242,7 +1242,16 @@ Type "help" to list commands.
     });
   }
 
-  const moduleLoadPromises = new Map();
+  function ensureNetSuiteRequire() {
+    const candidateWindows = [pageWindow, pageWindow && pageWindow.top, window, window && window.top].filter(Boolean);
+    for (const candidate of candidateWindows) {
+      if (candidate && typeof candidate.require === 'function') {
+        pageWindow.require = candidate.require;
+        return candidate.require;
+      }
+    }
+    return null;
+  }
 
   function exposeNetSuiteModule(moduleId, module) {
     let registry = pageWindow.NetSuiteModules;
@@ -1257,24 +1266,74 @@ Type "help" to list commands.
     return module;
   }
 
-  async function loadNetSuiteModule(moduleId) {
-    if (moduleLoadPromises.has(moduleId)) return moduleLoadPromises.get(moduleId);
-    const loadPromise = (async () => {
-      const pageRequire = pageWindow.require;
-      let loadedModule;
-      if (typeof pageRequire === 'function') {
-        loadedModule = await loadNetSuiteModuleWith(pageRequire, pageWindow, moduleId);
-      } else {
-        const frameWindow = await getModuleFrameWindow();
-        loadedModule = await loadNetSuiteModuleWith(frameWindow.require, frameWindow, moduleId);
+  function attachNetSuiteNamespace(moduleNamespace) {
+    const registry = pageWindow.NetSuiteModules || Object.create(null);
+    Object.keys(moduleNamespace || {}).forEach(moduleName => {
+      const value = moduleNamespace[moduleName];
+      if (value === undefined || value === null) return;
+      const key = /^N\//i.test(moduleName) ? moduleName : 'N/' + moduleName;
+      registry[key] = value;
+      if (moduleName && moduleName !== key) {
+        registry[moduleName] = value;
       }
-      return exposeNetSuiteModule(moduleId, loadedModule);
+    });
+    pageWindow.NetSuiteModules = registry;
+    Object.assign(pageWindow, moduleNamespace);
+    return registry;
+  }
+
+  async function loadAllNetSuiteModules() {
+    const existing = pageWindow.NetSuiteModules;
+    if (existing && Object.keys(existing).length) return existing;
+    let requireLoader = ensureNetSuiteRequire();
+    if (!requireLoader) {
+      const frameWindow = await getModuleFrameWindow();
+      pageWindow.require = frameWindow.require;
+      if (typeof pageWindow.require !== 'function') {
+        throw new Error('NetSuite require() is unavailable in this page and could not be loaded from the fallback iframe.');
+      }
+      requireLoader = pageWindow.require;
+    }
+    const namespace = await new Promise((resolve, reject) => {
+      try {
+        const returned = requireLoader.call(pageWindow, ['N'], modules => resolve(modules), error => reject(error));
+        if (returned && typeof returned.then === 'function') {
+          returned.then(modules => resolve(modules), error => reject(error));
+        }
+      } catch (error) {
+        reject(error);
+      }
+    });
+    return attachNetSuiteNamespace(namespace || {});
+  }
+
+  const moduleLoadPromises = new Map();
+
+  async function loadNetSuiteModule(moduleId) {
+    const normalizedModuleId = /^N\//i.test(moduleId) ? moduleId : 'N/' + moduleId;
+    if (pageWindow.NetSuiteModules && pageWindow.NetSuiteModules[normalizedModuleId]) {
+      return pageWindow.NetSuiteModules[normalizedModuleId];
+    }
+    if (moduleLoadPromises.has(normalizedModuleId)) return moduleLoadPromises.get(normalizedModuleId);
+    const loadPromise = (async () => {
+      const allModules = await loadAllNetSuiteModules();
+      const module = allModules[normalizedModuleId]
+        || allModules[moduleId]
+        || allModules[moduleId.replace(/^N\//i, '')]
+        || allModules[moduleId.toLowerCase()];
+      if (module !== undefined) return exposeNetSuiteModule(normalizedModuleId, module);
+      const pageRequire = ensureNetSuiteRequire();
+      if (!pageRequire) {
+        throw new Error('NetSuite require() is unavailable for module ' + moduleId + '.');
+      }
+      const loadedModule = await loadNetSuiteModuleWith(pageRequire, pageWindow, normalizedModuleId);
+      return exposeNetSuiteModule(normalizedModuleId, loadedModule);
     })();
-    moduleLoadPromises.set(moduleId, loadPromise);
+    moduleLoadPromises.set(normalizedModuleId, loadPromise);
     try {
       return await loadPromise;
     } catch (error) {
-      moduleLoadPromises.delete(moduleId);
+      moduleLoadPromises.delete(normalizedModuleId);
       throw error;
     }
   }
@@ -1501,16 +1560,32 @@ Type "help" to list commands.
       consoleProxy[level] = (...values) => appendScriptOutput(lines, level, values);
     });
     try {
+      const namespaceModules = await loadAllNetSuiteModules();
+      const reservedNames = new Set(['require', 'getModule', 'console', 'log']);
+      const scopeArgs = [];
+      const scopeValues = [];
+      const usedNames = new Set(reservedNames);
+      Object.entries(namespaceModules || {}).forEach(([moduleName, moduleValue]) => {
+        if (moduleValue === undefined || moduleValue === null) return;
+        const normalizedName = moduleName.replace(/^N\//i, '').replace(/[^A-Za-z0-9_$]/g, '_');
+        const baseName = normalizedName || 'module';
+        const variableName = /^[A-Za-z_$]/.test(baseName) ? baseName : '_' + baseName;
+        if (!variableName || reservedNames.has(variableName) || usedNames.has(variableName)) return;
+        usedNames.add(variableName);
+        scopeArgs.push(variableName);
+        scopeValues.push(moduleValue);
+      });
       const runner = new Function(
         'require',
         'getModule',
         'console',
         'log',
+        ...scopeArgs,
         '"use strict"; return (async function () {\n' + source + '\n}).call(undefined);'
       );
       const pendingRequests = new Set();
       const requireModule = createSuiteScriptRequire(pendingRequests);
-      const result = await runner(requireModule, loadNetSuiteModule, consoleProxy, consoleProxy.log);
+      const result = await runner(requireModule, loadNetSuiteModule, consoleProxy, consoleProxy.log, ...scopeValues);
       while (pendingRequests.size) await Promise.all(Array.from(pendingRequests));
       if (result !== undefined) appendScriptOutput(lines, 'return', [result]);
       if (!lines.length) output.textContent = 'Script completed without console output.';
@@ -1689,16 +1764,16 @@ Type "help" to list commands.
     });
     const runtimeModules = pageWindow.NetSuiteModules || {};
     Object.keys(runtimeModules).forEach(moduleName => {
-      if (!/^N\//i.test(moduleName)) return;
+      const normalizedName = /^N\//i.test(moduleName) ? moduleName : 'N/' + moduleName;
       const target = runtimeModules[moduleName];
       const methods = target && typeof target === 'object' ? Object.keys(target).filter(key => typeof target[key] === 'function') : [];
-      const moduleKey = moduleName.toLowerCase();
+      const moduleKey = normalizedName.toLowerCase();
       const existing = registry.get(moduleKey);
       if (existing) {
         const merged = new Set([...existing.methods, ...methods]);
         existing.methods = Array.from(merged);
       } else {
-        registry.set(moduleKey, { moduleName, detail: 'Loaded from the current NetSuite session.', methods });
+        registry.set(moduleKey, { moduleName: normalizedName, detail: 'Loaded from the current NetSuite session.', methods });
       }
     });
     return Array.from(registry.values());
