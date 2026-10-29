@@ -420,6 +420,16 @@ Type "help" to list commands.
     custrecord: { searchType: 'customrecordcustomfield', path: '/app/common/custom/custreccustfield.nl' }
   };
   const FIELD_HELP_DIALOG_SELECTOR = '[role="dialog"], [aria-modal="true"], .uir-alert-box, [class*="modal"], [class*="dialog"], [class*="popup"]';
+  const NETSUITE_MODULE_CATALOG = {
+    'N/record': { detail: 'Create, load, and submit NetSuite records.', methods: ['create', 'load', 'submitFields', 'delete', 'copy', 'transform', 'save'] },
+    'N/search': { detail: 'Search and query records by filter and column metadata.', methods: ['create', 'Search', 'filter', 'Sort', 'Set'] },
+    'N/query': { detail: 'Run SuiteQL queries in the current NetSuite session.', methods: ['runSuiteQL'] },
+    'N/runtime': { detail: 'Inspect the current script and runtime environment.', methods: ['getCurrentScript', 'getCurrentUser', 'isFeatureEnabled'] },
+    'N/ui': { detail: 'Display dialogs, messages, and notifications.', methods: ['dialog', 'alert', 'confirm', 'message', 'showProgressIndicator', 'closeProgressIndicator'] },
+    'N/https': { detail: 'Send HTTP requests to external services.', methods: ['get', 'post', 'put', 'delete'] },
+    'N/redirect': { detail: 'Redirect the browser to a URL or page.', methods: ['to'] },
+    'N/format': { detail: 'Apply formatting for dates, numbers, and currency.', methods: ['format'] }
+  };
 
   const toolRegistry = {
     suiteql: { init: initSuiteQL },
@@ -1367,18 +1377,62 @@ Type "help" to list commands.
           "    columns: ['entityid']",
           "  }).run().getRange({ start: 0, end: 10 });",
           "  console.log(result);",
-          "});"
+          "});",
+          "",
+          "require(['N/runtime'], (runtime) => {",
+          "  runtime.",
+          "});",
+          "",
+          "// N/ module autocomplete is available here.",
+          "// Try typing N/ or N/record."
         ].join('\n') : savedDrafts.script,
         mode: 'javascript',
         lineNumbers: true,
         indentUnit: 2,
         tabSize: 2,
         lineWrapping: true,
-        autofocus: true
+        autofocus: true,
+        extraKeys: {
+          'Ctrl-Space': 'autocomplete',
+          'Tab': (editor) => {
+            if (editor.state.completionActive) {
+              CodeMirror.commands.pickHint(editor);
+              return;
+            }
+            return CodeMirror.Pass;
+          },
+          'Enter': (editor) => {
+            if (editor.state.completionActive) {
+              CodeMirror.commands.pickHint(editor);
+              return;
+            }
+            return CodeMirror.Pass;
+          },
+          'Esc': (editor) => {
+            if (editor.state.completionActive) {
+              editor.closeHint();
+              return;
+            }
+            return CodeMirror.Pass;
+          }
+        },
+        hintOptions: {
+          hint: netsuiteJavaScriptHint,
+          completeSingle: false,
+          container: backdrop
+        }
       });
       scriptEditor.getInputField().id = 'nsa-script-source';
       scriptEditor.getInputField().setAttribute('aria-label', 'JavaScript SuiteScript source');
-      scriptEditor.on('change', editor => scheduleDraftSave('script', editor));
+      scriptEditor.on('change', editor => {
+        const linePrefix = editor.getLine(editor.getCursor().line).slice(0, editor.getCursor().ch);
+        const isNModuleContext = /(?:^|[^\w$])N\/[A-Za-z0-9_]*$/.test(linePrefix)
+          || /(?:^|[^\w$])[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*$/.test(linePrefix);
+        if (isNModuleContext && !editor.state.completionActive) {
+          CodeMirror.showHint(editor, netsuiteJavaScriptHint, { completeSingle: false });
+        }
+        scheduleDraftSave('script', editor);
+      });
     }
     $('#nsa-script-run').onclick = runSuiteScript;
     $('#nsa-script-clear').onclick = () => {
@@ -1628,6 +1682,106 @@ Type "help" to list commands.
     };
   }
 
+  function getModuleCatalogEntries() {
+    const registry = new Map();
+    Object.entries(NETSUITE_MODULE_CATALOG).forEach(([moduleName, meta]) => {
+      registry.set(moduleName.toLowerCase(), { moduleName, detail: meta.detail || '', methods: meta.methods || [] });
+    });
+    const runtimeModules = pageWindow.NetSuiteModules || {};
+    Object.keys(runtimeModules).forEach(moduleName => {
+      if (!/^N\//i.test(moduleName)) return;
+      const target = runtimeModules[moduleName];
+      const methods = target && typeof target === 'object' ? Object.keys(target).filter(key => typeof target[key] === 'function') : [];
+      const moduleKey = moduleName.toLowerCase();
+      const existing = registry.get(moduleKey);
+      if (existing) {
+        const merged = new Set([...existing.methods, ...methods]);
+        existing.methods = Array.from(merged);
+      } else {
+        registry.set(moduleKey, { moduleName, detail: 'Loaded from the current NetSuite session.', methods });
+      }
+    });
+    return Array.from(registry.values());
+  }
+
+  function getRequireAliases(sourceText) {
+    const aliases = new Map();
+    const regex = /require\s*\(\s*\[([\s\S]*?)\]\s*,\s*(?:function\s*\(([^)]*)\)|\(([^)]*)\)|([A-Za-z_$][\w$]*)\s*=>)/g;
+    let match;
+    while ((match = regex.exec(sourceText))) {
+      const moduleListText = match[1];
+      const functionArgs = [match[2], match[3], match[4]].filter(Boolean).join(',');
+      const modules = moduleListText.match(/['"](N\/[A-Za-z0-9_/-]+)['"]/g) || [];
+      const aliasesList = functionArgs.split(',').map(alias => alias.trim()).filter(Boolean);
+      modules.forEach((moduleLiteral, index) => {
+        const moduleName = moduleLiteral.replace(/^['"]|['"]$/g, '');
+        const alias = aliasesList[index] || null;
+        if (moduleName && alias) aliases.set(alias, moduleName);
+      });
+    }
+    return aliases;
+  }
+
+  function netsuiteJavaScriptHint(editor) {
+    const cursor = editor.getCursor();
+    const prefixText = editor.getLine(cursor.line).slice(0, cursor.ch);
+    const fullText = editor.getValue();
+    const requireAliases = getRequireAliases(fullText);
+
+    const quotedModuleMatch = prefixText.match(/(['"])(N\/[A-Za-z0-9_]*)$/);
+    if (quotedModuleMatch) {
+      const matchedText = quotedModuleMatch[2];
+      const prefix = matchedText.slice(2).toLowerCase();
+      const from = prefixText.lastIndexOf(quotedModuleMatch[1]) + 1;
+      const list = getModuleCatalogEntries()
+        .map(entry => ({ text: entry.moduleName, displayText: entry.moduleName, detail: entry.detail }))
+        .filter(item => item.displayText.toLowerCase().startsWith('n/' + prefix))
+        .map(item => makeHint(item.displayText, item.text, item.detail));
+      return { list, from: CodeMirror.Pos(cursor.line, from), to: cursor };
+    }
+
+    const bareModuleMatch = prefixText.match(/(?:^|[^\w$])N\/([A-Za-z0-9_]*)$/);
+    if (bareModuleMatch) {
+      const prefix = bareModuleMatch[1].toLowerCase();
+      const from = cursor.ch - bareModuleMatch[1].length;
+      const list = getModuleCatalogEntries()
+        .map(entry => ({ text: entry.moduleName, displayText: entry.moduleName, detail: entry.detail }))
+        .filter(item => item.displayText.toLowerCase().startsWith('n/' + prefix))
+        .map(item => makeHint(item.displayText, item.text, item.detail));
+      return { list, from: CodeMirror.Pos(cursor.line, from), to: cursor };
+    }
+
+    const aliasMemberMatch = prefixText.match(/(?:^|[^\w$])([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)?$/);
+    if (aliasMemberMatch) {
+      const alias = aliasMemberMatch[1];
+      const partial = aliasMemberMatch[2] || '';
+      const moduleName = requireAliases.get(alias);
+      const sourceModuleName = moduleName || alias;
+      const catalogEntry = getModuleCatalogEntries().find(entry => entry.moduleName.toLowerCase() === sourceModuleName.toLowerCase());
+      const methods = (catalogEntry && catalogEntry.methods) || [];
+      const from = cursor.ch - partial.length;
+      const list = methods
+        .filter(method => method.toLowerCase().startsWith(partial.toLowerCase()))
+        .map(method => makeHint(method, method + '(', 'NetSuite ' + sourceModuleName + ' method'));
+      return { list, from: CodeMirror.Pos(cursor.line, from), to: cursor };
+    }
+
+    const memberMatch = prefixText.match(/(?:^|[^\w$])N\/([A-Za-z0-9_]+)\.([A-Za-z0-9_]*)$/);
+    if (memberMatch) {
+      const moduleName = 'N/' + memberMatch[1];
+      const partial = (memberMatch[2] || '').toLowerCase();
+      const catalogEntry = getModuleCatalogEntries().find(entry => entry.moduleName.toLowerCase() === moduleName.toLowerCase());
+      const methods = (catalogEntry && catalogEntry.methods) || [];
+      const from = cursor.ch - partial.length;
+      const list = methods
+        .filter(method => method.toLowerCase().startsWith(partial))
+        .map(method => makeHint(method, method + '(', 'NetSuite ' + moduleName + ' method'));
+      return { list, from: CodeMirror.Pos(cursor.line, from), to: cursor };
+    }
+
+    return { list: [], from: cursor, to: cursor };
+  }
+
   function findQueryTables(query) {
     const aliasToTable = new Map();
     const tableRegex = /\b(?:FROM|JOIN)\s+([a-zA-Z_][\w$]*)(?:\s+(?:AS\s+)?([a-zA-Z_][\w$]*))?/gi;
@@ -1639,6 +1793,10 @@ Type "help" to list commands.
       if (possibleAlias && !SQL_RESERVED.has(possibleAlias)) aliasToTable.set(possibleAlias, table);
     }
     return aliasToTable;
+  }
+
+  if (typeof CodeMirror.registerHelper === 'function') {
+    CodeMirror.registerHelper('hint', 'javascript', netsuiteJavaScriptHint);
   }
 
   function suiteQLHint(editor) {
