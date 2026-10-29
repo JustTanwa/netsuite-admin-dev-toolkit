@@ -38,22 +38,45 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       *, *::before, *::after { box-sizing: border-box; }
       button, input, select, textarea { font: inherit; }
       button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-      .nsa-backdrop { position: fixed; inset: 0; z-index: 2147483000; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(2, 6, 23, .56); backdrop-filter: blur(3px); }
+      .nsa-backdrop { position: fixed; inset: 0; z-index: 2147483000; display: none; align-items: center; justify-content: center; pointer-events: none; }
       .nsa-backdrop.open { display: flex; }
-      .nsa-shell { width: min(1480px, 97vw); height: min(920px, 94vh); min-height: 540px; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--background); box-shadow: 0 24px 80px rgba(2, 6, 23, .24); }
-      .nsa-sidebar { width: 236px; flex: 0 0 236px; display: flex; flex-direction: column; padding: 24px 16px; border-right: 1px solid var(--border); background: #fff; }
+      .nsa-backdrop[data-layout="floating"] { padding: 24px; pointer-events: auto; background: rgba(2, 6, 23, .48); backdrop-filter: blur(2px); }
+      .nsa-shell { width: min(1480px, 97vw); height: min(920px, 94vh); min-height: 540px; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--background); box-shadow: 0 16px 56px rgba(2, 6, 23, .18); pointer-events: auto; }
+      .nsa-backdrop[data-layout="bottom"] { align-items: flex-end; justify-content: center; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-shell { width: 100%; height: min(620px, 62dvh); min-height: min(360px, 100dvh); flex-direction: column; border-bottom: 0; border-radius: 14px 14px 0 0; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-sidebar { width: 100%; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 12px; padding: 9px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
+      .nsa-backdrop[data-layout="bottom"] .nsa-brand { flex: 0 0 auto; margin: 0; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-caption, .nsa-backdrop[data-layout="bottom"] .nsa-shortcut { display: none; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-nav { min-width: 0; flex: 1; display: flex; gap: 4px; overflow-x: auto; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-nav button { width: auto; flex: 0 0 auto; padding: 7px 9px; white-space: nowrap; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-data-menu { margin: 0; flex: 0 0 auto; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-data-menu summary { font-size: 11px; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-data-menu .nsa-data-actions { position: absolute; z-index: 2; right: 12px; bottom: 55px; width: 180px; margin: 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+      .nsa-backdrop[data-layout="bottom"] .nsa-storage-status { display: none; }
+      .nsa-backdrop[data-layout="bottom"] .nsa-content { padding: 16px 20px; }
+      .nsa-backdrop[data-layout="left"] { align-items: stretch; justify-content: flex-start; }
+      .nsa-backdrop[data-layout="left"] .nsa-shell { width: min(760px, 76vw); height: 100dvh; min-height: 0; border-left: 0; border-top: 0; border-bottom: 0; border-radius: 0 14px 14px 0; }
+      .nsa-backdrop[data-layout="left"] .nsa-content { padding: 22px; }
+      .nsa-sidebar { width: 220px; flex: 0 0 220px; display: flex; flex-direction: column; padding: 22px 14px; border-right: 1px solid var(--border); background: #fff; }
       .nsa-brand { margin: 0 8px 3px; color: var(--foreground); font-size: 14px; font-weight: 650; letter-spacing: -.025em; }
-      .nsa-caption { margin: 0 8px 28px; color: var(--muted); font-size: 11px; }
-      .nsa-nav { display: grid; gap: 4px; }
-      .nsa-nav button { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; color: #475569; background: transparent; text-align: left; cursor: pointer; font: 500 13px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; transition: background .15s, color .15s, border-color .15s; }
+      .nsa-caption { margin: 0 8px 22px; color: var(--muted); font-size: 11px; }
+      .nsa-nav { display: grid; gap: 3px; }
+      .nsa-nav button { width: 100%; display: flex; align-items: center; gap: 10px; border: 1px solid transparent; border-radius: 7px; padding: 9px 11px; color: #475569; background: transparent; text-align: left; cursor: pointer; font: 500 13px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; transition: background .15s, color .15s, border-color .15s; }
       .nsa-nav button:hover { color: var(--foreground); background: var(--accent); }
       .nsa-nav button.active { border-color: var(--border); color: var(--foreground); background: #f8fafc; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+      .nsa-icon { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .nsa-shortcut { margin: auto 8px 0; color: var(--muted); font-size: 11px; }
       .nsa-shortcut kbd { border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; color: #475569; background: #fff; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
       .nsa-main { min-width: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-      .nsa-topbar { min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--border); background: #fff; }
+      .nsa-topbar { min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--border); background: #fff; }
       .nsa-topbar h1 { flex: 1; margin: 0; color: var(--foreground); font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
-      .nsa-content { min-height: 0; flex: 1; overflow: auto; padding: 28px; }
+      .nsa-layout-control { display: flex; align-items: center; gap: 3px; border: 1px solid var(--border); border-radius: 8px; padding: 3px; background: #f8fafc; }
+      .nsa-layout-control button { width: 30px; height: 28px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 5px; color: #64748b; background: transparent; cursor: pointer; }
+      .nsa-layout-control button:hover { color: var(--foreground); background: #fff; }
+      .nsa-layout-control button[aria-pressed="true"] { border-color: var(--border); color: var(--foreground); background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+      .nsa-layout-control .nsa-icon { width: 16px; height: 16px; }
+      .nsa-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+      .nsa-content { min-height: 0; flex: 1; overflow: auto; padding: 22px 24px; }
       .nsa-view { display: none; }
       .nsa-view.active { display: block; }
       .nsa-card { margin-bottom: 18px; border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .035); }
@@ -110,14 +133,14 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-terminal-form .nsa-input::placeholder { color: #94a3b8; }
       .nsa-palette-backdrop { position: fixed; inset: 0; z-index: 2147483001; display: none; align-items: flex-start; justify-content: center; padding: 15vh 20px 20px; background: rgba(2, 6, 23, .48); backdrop-filter: blur(3px); }
       .nsa-palette-backdrop.open { display: flex; }
-      .nsa-palette { width: min(540px, 100%); overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: #fff; box-shadow: 0 24px 80px rgba(2, 6, 23, .24); }
-      .nsa-palette-search { padding: 16px; border-bottom: 1px solid var(--border); }
+      .nsa-palette { width: min(560px, 100%); max-height: min(70vh, 620px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 11px; background: #fff; box-shadow: 0 24px 80px rgba(2, 6, 23, .24); }
+      .nsa-palette-search { padding: 14px 16px; border-bottom: 1px solid var(--border); background: #fff; }
       .nsa-palette-search .nsa-input { border: 0; padding: 3px 0; box-shadow: none; font-size: 14px; }
-      .nsa-palette-items { display: grid; gap: 3px; padding: 7px; }
-      .nsa-palette-item { display: flex; align-items: center; gap: 10px; border: 0; border-radius: 5px; padding: 10px; color: #334155; background: #fff; text-align: left; cursor: pointer; font: 13px Inter, ui-sans-serif, system-ui, sans-serif; }
+      .nsa-palette-items { min-height: 0; display: grid; gap: 3px; overflow: auto; padding: 7px; }
+      .nsa-palette-item { display: grid; gap: 3px; border: 0; border-radius: 7px; padding: 10px 12px; color: #334155; background: #fff; text-align: left; cursor: pointer; font: 13px Inter, ui-sans-serif, system-ui, sans-serif; }
       .nsa-palette-item:hover, .nsa-palette-item.active { color: var(--foreground); background: var(--accent); }
-      .nsa-palette-item .nsa-muted { margin-left: auto; }
-      .nsa-palette-footer { border-top: 1px solid var(--border); padding: 9px 13px; color: var(--muted); font-size: 11px; }
+      .nsa-palette-item .nsa-muted { margin-left: 0; font-size: 11px; }
+      .nsa-palette-footer { border-top: 1px solid var(--border); padding: 9px 13px; color: var(--muted); background: #fff; font-size: 11px; }
       .nsa-palette-footer kbd { border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; font: 10px ui-monospace, monospace; }
       .nsa-log-select { min-width: 250px !important; max-width: 360px; }
       .nsa-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border: 1px solid var(--input); border-radius: 6px; padding: 6px 12px; color: var(--foreground); background: #fff; cursor: pointer; font: 500 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; transition: background .15s, border-color .15s, box-shadow .15s; }
@@ -132,6 +155,9 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-snippet-tools .nsa-input { width: auto; min-width: 150px; max-width: 220px; }
       .nsa-data-actions { display: grid; gap: 6px; margin: 12px 8px 0; }
       .nsa-data-actions .nsa-button { width: 100%; }
+      .nsa-data-menu { margin: 14px 8px 0; color: #475569; font-size: 12px; }
+      .nsa-data-menu summary { width: fit-content; cursor: pointer; user-select: none; }
+      .nsa-data-menu .nsa-data-actions { margin: 8px 0 0; }
       .nsa-storage-status { margin: 14px 8px 0; color: var(--muted); font-size: 11px; }
       .nsa-query-actions .nsa-muted { margin-left: auto; }
       .nsa-status { margin-top: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; color: #475569; background: var(--muted-background); font-size: 12px; white-space: pre-wrap; }
@@ -165,11 +191,18 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
       .nsa-payload { min-height: 120px; margin: 0; padding: 16px; overflow: auto; color: #1e293b; background: #fbfcfe; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
       .nsa-close { width: 32px; height: 32px; padding: 0; font-size: 20px; }
       @media (max-width: 760px) {
-        .nsa-backdrop { padding: 0; }
-        .nsa-shell { width: 100vw; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
-        .nsa-sidebar { width: 170px; flex-basis: 170px; padding: 16px 9px; }
+        .nsa-backdrop[data-layout="floating"] { padding: 0; }
+        .nsa-backdrop[data-layout="floating"] .nsa-shell { width: 100vw; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
+        .nsa-backdrop[data-layout="left"] .nsa-shell { width: min(480px, 90vw); }
+        .nsa-sidebar { width: 190px; flex-basis: 190px; padding: 16px 9px; }
         .nsa-content { padding: 13px; }
         .nsa-topbar { padding: 0 14px; }
+        .nsa-backdrop[data-layout="bottom"] .nsa-shell { height: min(72dvh, 620px); min-height: min(360px, 100dvh); }
+        .nsa-backdrop[data-layout="bottom"] .nsa-sidebar { width: 100%; flex-basis: auto; padding: 8px 10px; }
+        .nsa-backdrop[data-layout="bottom"] .nsa-brand { display: none; }
+        .nsa-backdrop[data-layout="bottom"] .nsa-nav button { padding: 7px 8px; font-size: 11px; }
+        .nsa-backdrop[data-layout="bottom"] .nsa-topbar { min-height: 50px; }
+        .nsa-backdrop[data-layout="bottom"] .nsa-content { padding: 12px; }
         .nsa-detail-backdrop { padding: 10px; }
         .nsa-detail { width: 100%; max-height: 95%; }
         .nsa-log-select { width: 100% !important; max-width: none; }
@@ -178,28 +211,54 @@ import hintCss from 'codemirror/addon/hint/show-hint.css';
         *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
       }
     </style>
-    <div class="nsa-backdrop" role="dialog" aria-modal="true" aria-label="NetSuite Admin and Developer Toolkit">
+    <div class="nsa-backdrop" data-layout="bottom" role="dialog" aria-modal="false" aria-label="NetSuite Admin and Developer Toolkit">
       <div class="nsa-shell">
         <aside class="nsa-sidebar">
           <div class="nsa-brand">NetSuite Toolkit</div>
           <div class="nsa-caption">Admin &amp; Developer Console</div>
           <nav class="nsa-nav" aria-label="Tools">
-            <button type="button" data-tool="suiteql" class="active">SuiteQL Runner</button>
-            <button type="button" data-tool="script">SuiteScript Runner</button>
-            <button type="button" data-tool="logs">Integration Logs</button>
-            <button type="button" data-tool="terminal">File Cabinet Console</button>
+            <button type="button" data-tool="suiteql" class="active" aria-current="page">
+              <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>
+              <span>SuiteQL Runner</span>
+            </button>
+            <button type="button" data-tool="script">
+              <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"></path></svg>
+              <span>SuiteScript Runner</span>
+            </button>
+            <button type="button" data-tool="logs">
+              <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"></path></svg>
+              <span>Integration Logs</span>
+            </button>
+            <button type="button" data-tool="terminal">
+              <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="m8 12 2 2-2 2m5 0h3"></path></svg>
+              <span>File Cabinet Console</span>
+            </button>
           </nav>
-          <div class="nsa-data-actions">
-            <button type="button" id="nsa-export-data" class="nsa-button" disabled>Export toolkit data</button>
-            <button type="button" id="nsa-import-data" class="nsa-button" disabled>Import toolkit data</button>
-            <input type="file" id="nsa-import-file" accept="application/json,.json" hidden>
-          </div>
+          <details class="nsa-data-menu">
+            <summary>Toolkit data</summary>
+            <div class="nsa-data-actions">
+              <button type="button" id="nsa-export-data" class="nsa-button" disabled>Export data</button>
+              <button type="button" id="nsa-import-data" class="nsa-button" disabled>Import data</button>
+              <input type="file" id="nsa-import-file" accept="application/json,.json" hidden>
+            </div>
+          </details>
           <div id="nsa-storage-status" class="nsa-storage-status" role="status">Loading saved toolkit data…</div>
           <div class="nsa-shortcut">Console <kbd>Ctrl</kbd> + <kbd>/</kbd><br>Commands <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></div>
         </aside>
         <main class="nsa-main">
           <header class="nsa-topbar">
             <h1 id="nsa-title">SuiteQL Runner</h1>
+            <div class="nsa-layout-control" role="group" aria-label="Toolkit position">
+              <button type="button" data-layout-choice="bottom" aria-label="Bottom drawer" title="Bottom drawer">
+                <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 14h18"></path></svg>
+              </button>
+              <button type="button" data-layout-choice="left" aria-label="Left drawer" title="Left drawer">
+                <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M10 4v16"></path></svg>
+              </button>
+              <button type="button" data-layout-choice="floating" aria-label="Floating window" title="Floating window">
+                <svg class="nsa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M7 6.5h.01M10 6.5h.01"></path></svg>
+              </button>
+            </div>
             <button type="button" class="nsa-button ghost nsa-close" data-close aria-label="Close toolkit">&times;</button>
           </header>
           <div class="nsa-content">
@@ -352,6 +411,15 @@ Type "help" to list commands.
   const backdrop = $('.nsa-backdrop');
   const TOOL_LABELS = { suiteql: 'SuiteQL Runner', script: 'SuiteScript Runner', logs: 'Integration Logs', terminal: 'File Cabinet Console' };
   const pageWindow = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+  const FIELD_DEFINITION_TYPES = {
+    custbody: { searchType: 'transactionbodycustomfield', path: '/app/common/custom/bodycustfield.nl' },
+    custcol: { searchType: 'transactioncolumncustomfield', path: '/app/common/custom/columncustfield.nl' },
+    custentity: { searchType: 'entitycustomfield', path: '/app/common/custom/entitycustfield.nl' },
+    custevent: { searchType: 'crmcustomfield', path: '/app/common/custom/eventcustfield.nl' },
+    custitem: { searchType: 'itemcustomfield', path: '/app/common/custom/othercustfields.nl' },
+    custrecord: { searchType: 'customrecordcustomfield', path: '/app/common/custom/custreccustfield.nl' }
+  };
+  const FIELD_HELP_DIALOG_SELECTOR = '[role="dialog"], [aria-modal="true"], .uir-alert-box, [class*="modal"], [class*="dialog"], [class*="popup"]';
 
   const toolRegistry = {
     suiteql: { init: initSuiteQL },
@@ -363,7 +431,7 @@ Type "help" to list commands.
   let activeTool = 'suiteql';
   let storageReady = Promise.resolve();
   let storageAvailable = false;
-  let preferences = { version: 1, activeTool: 'suiteql' };
+  let preferences = { version: 1, activeTool: 'suiteql', layout: 'bottom' };
   let savedDrafts = {};
   const selectedSnippetIds = { suiteql: '', script: '' };
   const snippetsByTool = { suiteql: new Map(), script: new Map() };
@@ -397,6 +465,8 @@ Type "help" to list commands.
   let terminalHistory = [];
   let terminalHistoryIndex = 0;
   let lastTerminalResult = '';
+  const CUSTOM_FIELD_DEFINITION_CACHE = new Map();
+  const CUSTOM_FIELD_DEFINITION_CACHE_TTL = 1000 * 60 * 60 * 24;
 
   function setStatus(element, message, type) {
     element.textContent = message || '';
@@ -419,6 +489,226 @@ Type "help" to list commands.
     const status = $('#nsa-storage-status');
     status.textContent = message;
     status.style.color = isError ? '#b91c1c' : '';
+  }
+
+  function parseCustomFieldId(text) {
+    const normalized = String(text || '').replace(/\s+/g, ' ');
+    const matches = normalized.match(/\b(cust(?:body|col|entity|event|item|record)_[A-Za-z0-9_]+)\b/gi) || [];
+    for (const match of matches) {
+      const fieldId = match.toLowerCase();
+      if (Object.keys(FIELD_DEFINITION_TYPES).some(prefix => fieldId.startsWith(prefix + '_'))) {
+        return fieldId;
+      }
+    }
+    const legacyMatch = normalized.match(/\bField\s*ID\s*[:=(]?\s*(cust[a-z0-9_]+)\b/i);
+    if (!legacyMatch) return '';
+    const fieldId = legacyMatch[1].toLowerCase();
+    return Object.keys(FIELD_DEFINITION_TYPES).some(prefix => fieldId.startsWith(prefix + '_'))
+      ? fieldId
+      : '';
+  }
+
+  function parseFieldHelpDialogFieldId(dialog) {
+    if (!dialog) return '';
+    const frame = dialog.querySelector('iframe#fieldhelp_frame, iframe[src*="/core/help/fieldhelp.nl"], iframe[src*="fieldhelp.nl"]');
+    if (!frame) return '';
+    const src = frame.getAttribute('src') || frame.src || '';
+    const match = src.match(/[?&]f=([^&#]+)/i);
+    if (!match) return '';
+    const fieldId = decodeURIComponent(match[1]).trim();
+    if (!fieldId || !/^cust[a-z]+_[A-Za-z0-9_]+$/i.test(fieldId)) return '';
+    return fieldId.toLowerCase();
+  }
+
+  function collectFieldHelpDialogs(node) {
+    const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    if (!element || element.closest('[data-nsa-field-help-action]')) return [];
+
+    const dialogs = new Set();
+    const closestDialog = element.closest(FIELD_HELP_DIALOG_SELECTOR);
+    if (closestDialog) {
+      dialogs.add(closestDialog);
+    } else if (element.matches(FIELD_HELP_DIALOG_SELECTOR)) {
+      dialogs.add(element);
+    } else if (element.querySelectorAll) {
+      const candidates = Array.from(element.querySelectorAll(FIELD_HELP_DIALOG_SELECTOR));
+      candidates.forEach(dialog => {
+        const hasMatchingAncestor = candidates.some(ancestor => ancestor !== dialog && ancestor.contains(dialog));
+        if (!hasMatchingAncestor) dialogs.add(dialog);
+      });
+    }
+    return Array.from(dialogs);
+  }
+
+  function scanFieldHelpDialogs() {
+    const dialogs = new Set();
+    document.querySelectorAll(FIELD_HELP_DIALOG_SELECTOR).forEach(dialog => {
+      if (!dialog || dialog.closest('[data-nsa-field-help-action]')) return;
+      const fieldIdFromFrame = parseFieldHelpDialogFieldId(dialog);
+      const text = [dialog.textContent, Array.from(dialog.querySelectorAll('input, textarea, [data-field-id], [data-id], [name], [id]'))
+        .map(node => [node.value, node.getAttribute('data-field-id'), node.getAttribute('data-id'), node.getAttribute('name'), node.getAttribute('id')].join(' '))
+        .join(' ')].join(' ');
+      const fieldId = fieldIdFromFrame || parseCustomFieldId(text);
+      if (fieldId) {
+        dialog.dataset.nsaFieldId = fieldId;
+        dialogs.add(dialog);
+      }
+    });
+    dialogs.forEach(enhanceFieldHelpDialog);
+  }
+
+  async function resolveCustomFieldDefinitionUrl(fieldId) {
+    const normalizedFieldId = String(fieldId || '').trim().toLowerCase();
+    const prefix = normalizedFieldId.match(/^cust[a-z]+(?=_)/i);
+    const definition = prefix && FIELD_DEFINITION_TYPES[prefix[0].toLowerCase()];
+    if (!definition) throw new Error('This custom field type is not supported yet.');
+
+    const cacheKey = normalizedFieldId;
+    const cachedValue = CUSTOM_FIELD_DEFINITION_CACHE.get(cacheKey);
+    const now = Date.now();
+    if (cachedValue && (now - cachedValue.fetchedAt) < CUSTOM_FIELD_DEFINITION_CACHE_TTL) {
+      return cachedValue.url;
+    }
+
+    if (!/^cust[a-z]+_[A-Za-z0-9_]+$/i.test(normalizedFieldId)) {
+      throw new Error('The provided value is not a valid custom field script ID.');
+    }
+
+    const queryModule = await loadNetSuiteModule('N/query');
+    const safeScriptId = normalizedFieldId.replace(/'/g, "''");
+    const query = "SELECT id, scriptid FROM customfield WHERE LOWER(scriptid) = '" + safeScriptId + "'";
+    const resultSet = typeof queryModule.runSuiteQL.promise === 'function'
+      ? await queryModule.runSuiteQL.promise({ query })
+      : queryModule.runSuiteQL({ query });
+
+    let internalId = null;
+    const mapped = typeof resultSet.asMappedResults === 'function' ? resultSet.asMappedResults() : null;
+    const rawRows = Array.isArray(resultSet.results) ? resultSet.results : [];
+
+    if (mapped && mapped.length) {
+      internalId = mapped[0].id ?? mapped[0].ID ?? mapped[0].internalid ?? mapped[0].internalId;
+    }
+    if (internalId === null && rawRows.length) {
+      const firstRow = rawRows[0];
+      if (firstRow && typeof firstRow === 'object') {
+        internalId = firstRow.id ?? firstRow.ID ?? firstRow.internalid ?? firstRow.internalId ?? firstRow[0];
+      }
+    }
+
+    if (internalId === null || internalId === undefined || internalId === '') {
+      throw new Error('No custom field definition was found for ' + fieldId + '.');
+    }
+
+    const normalizedInternalId = String(internalId).trim();
+    if (!/^\d+$/.test(normalizedInternalId)) {
+      throw new Error('NetSuite returned an invalid custom field record ID.');
+    }
+
+    const url = makeNetSuiteURL(definition.path + '?id=' + encodeURIComponent(normalizedInternalId));
+    CUSTOM_FIELD_DEFINITION_CACHE.set(cacheKey, { url, fetchedAt: now });
+    return url;
+  }
+
+  function styleFieldHelpAction(action) {
+    action.style.cssText = 'display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:9px 12px;border:1px solid #dbe3ee;border-radius:6px;background:#f8fafc;color:#334155;font:13px/1.4 Arial,sans-serif;';
+  }
+
+  function enhanceFieldHelpDialog(dialog) {
+    const fieldId = parseFieldHelpDialogFieldId(dialog) || parseCustomFieldId(dialog.textContent || '');
+    if (!fieldId || dialog.dataset.nsaFieldHelpId === fieldId) return;
+    if (dialog.textContent && dialog.textContent.length > 12000) return;
+
+    const previous = dialog.querySelector('[data-nsa-field-help-action]');
+    if (previous) previous.remove();
+    dialog.dataset.nsaFieldHelpId = fieldId;
+
+    const action = document.createElement('div');
+    action.dataset.nsaFieldHelpAction = 'true';
+    styleFieldHelpAction(action);
+    const status = document.createElement('span');
+    status.textContent = 'Looking up custom field…';
+    action.appendChild(status);
+    dialog.appendChild(action);
+
+    void resolveCustomFieldDefinitionUrl(fieldId).then(url => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Open custom field definition';
+      link.style.cssText = 'color:#2563eb;font-weight:600;text-decoration:none;';
+      status.replaceWith(link);
+    }).catch(error => {
+      status.textContent = 'Could not open field definition: ' + makeStatusMessage(error);
+      status.style.color = '#b91c1c';
+    });
+  }
+
+  function observeFieldHelpDialogs() {
+    if (!document.body || typeof MutationObserver !== 'function') return;
+
+    let scanTimer = null;
+    const scheduleScan = () => {
+      if (scanTimer) window.clearTimeout(scanTimer);
+      scanTimer = window.setTimeout(() => {
+        scanFieldHelpDialogs();
+      }, 60);
+    };
+
+    const observer = new MutationObserver(records => {
+      const dialogs = new Set();
+      records.forEach(record => {
+        record.addedNodes.forEach(node => {
+          collectFieldHelpDialogs(node).forEach(dialog => dialogs.add(dialog));
+        });
+        if (record.type === 'characterData') {
+          collectFieldHelpDialogs(record.target).forEach(dialog => dialogs.add(dialog));
+        }
+      });
+      dialogs.forEach(dialog => {
+        const text = [dialog.textContent, Array.from(dialog.querySelectorAll('input, textarea, [data-field-id], [data-id], [name], [id]'))
+          .map(node => [node.value, node.getAttribute('data-field-id'), node.getAttribute('data-id'), node.getAttribute('name'), node.getAttribute('id')].join(' '))
+          .join(' ')].join(' ');
+        if (parseCustomFieldId(text)) enhanceFieldHelpDialog(dialog);
+      });
+      if (dialogs.size) scheduleScan();
+    });
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+
+    document.addEventListener('click', event => {
+      const target = event.target && event.target.nodeType === Node.ELEMENT_NODE ? event.target : event.target && event.target.parentElement;
+      const trigger = target && target.closest('a, button, [role="button"], img, [title], [aria-label], [data-id], [data-field-id]');
+      if (!trigger) return;
+      const triggerDescription = [
+        trigger.getAttribute('title'),
+        trigger.getAttribute('aria-label'),
+        trigger.getAttribute('alt'),
+        trigger.getAttribute('href'),
+        trigger.getAttribute('data-id'),
+        trigger.getAttribute('data-field-id'),
+        trigger.id,
+        trigger.className,
+        trigger.textContent
+      ].join(' ');
+      if (!/help|field help|fieldhelp|info/i.test(triggerDescription)) return;
+      window.setTimeout(() => {
+        scanFieldHelpDialogs();
+      }, 80);
+    }, true);
+
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target && event.target.nodeType === Node.ELEMENT_NODE ? event.target : null;
+      const trigger = target && target.closest('a, button, [role="button"], [title], [aria-label]');
+      if (!trigger) return;
+      const description = [trigger.getAttribute('title'), trigger.getAttribute('aria-label'), trigger.textContent].join(' ');
+      if (!/help|field help|fieldhelp|info/i.test(description)) return;
+      window.setTimeout(() => {
+        scanFieldHelpDialogs();
+      }, 80);
+    }, true);
+
+    scanFieldHelpDialogs();
   }
 
   function getSnippetControls(tool) {
@@ -448,7 +738,32 @@ Type "help" to list commands.
     if (!value || value.version !== 1 || !['suiteql', 'script', 'logs', 'terminal'].includes(value.activeTool)) {
       throw new Error('Saved toolkit preferences have an unsupported format.');
     }
-    return { version: 1, activeTool: value.activeTool };
+    const layout = value.layout === undefined ? 'bottom' : value.layout;
+    if (!['bottom', 'left', 'floating'].includes(layout)) {
+      throw new Error('Saved toolkit position has an unsupported format.');
+    }
+    return { version: 1, activeTool: value.activeTool, layout };
+  }
+
+  function applyLayout(layout) {
+    preferences.layout = layout;
+    backdrop.dataset.layout = layout;
+    backdrop.setAttribute('aria-modal', String(layout === 'floating'));
+    shadow.querySelectorAll('[data-layout-choice]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.layoutChoice === layout));
+    });
+  }
+
+  async function setLayout(layout) {
+    if (!['bottom', 'left', 'floating'].includes(layout)) return;
+    applyLayout(layout);
+    if (!storageAvailable) return;
+    try {
+      preferences = { ...preferences, layout };
+      await getStorageApi().setValue(PREFERENCES_KEY, preferences);
+    } catch (error) {
+      setStorageNotice('Could not save toolkit position: ' + makeStatusMessage(error), true);
+    }
   }
 
   function validateSnippet(value, id) {
@@ -651,7 +966,7 @@ Type "help" to list commands.
     const accountMessage = differentAccount ? ' The backup is from a different NetSuite hostname.' : '';
     if (!window.confirm(
       'Import ' + importedSnippets.length + ' snippet(s)? Existing snippets will be kept and imported snippets added. ' +
-      'This will replace both editor drafts and the last active tool.' + accountMessage
+      'This will replace both editor drafts, the last active tool, and toolkit position.' + accountMessage
     )) return;
 
     const storage = getStorageApi();
@@ -670,6 +985,7 @@ Type "help" to list commands.
     await persistDraft('script', backup.drafts.script);
     preferences = importedPreferences;
     activeTool = importedPreferences.activeTool;
+    applyLayout(importedPreferences.layout);
     await storage.setValue(PREFERENCES_KEY, preferences);
     if (queryEditor) queryEditor.setValue(backup.drafts.suiteql);
     if (scriptEditor) scriptEditor.setValue(backup.drafts.script);
@@ -682,7 +998,7 @@ Type "help" to list commands.
   async function persistActiveTool() {
     if (!storageAvailable) return;
     try {
-      preferences = { version: 1, activeTool };
+      preferences = { ...preferences, activeTool };
       await getStorageApi().setValue(PREFERENCES_KEY, preferences);
     } catch (error) {
       setStorageNotice('Could not save toolkit preferences: ' + makeStatusMessage(error), true);
@@ -692,9 +1008,10 @@ Type "help" to list commands.
   async function initializePersistentState() {
     try {
       const storage = getStorageApi();
-      const storedPreferences = await storage.getValue(PREFERENCES_KEY, { version: 1, activeTool: 'suiteql' });
+      const storedPreferences = await storage.getValue(PREFERENCES_KEY, { version: 1, activeTool: 'suiteql', layout: 'bottom' });
       preferences = validatePreferences(storedPreferences);
       activeTool = preferences.activeTool;
+      applyLayout(preferences.layout);
       for (const tool of ['suiteql', 'script']) {
         const draft = await storage.getValue(DRAFT_KEYS[tool], null);
         if (draft !== null && typeof draft !== 'string') throw new Error('A saved editor draft has an unsupported format.');
@@ -716,6 +1033,7 @@ Type "help" to list commands.
         try {
           preferences = validatePreferences(newValue);
           activeTool = preferences.activeTool;
+          applyLayout(preferences.layout);
         } catch (error) {
           setStorageNotice('Could not sync preferences from another tab: ' + makeStatusMessage(error), true);
         }
@@ -735,6 +1053,8 @@ Type "help" to list commands.
     activeTool = toolName;
     shadow.querySelectorAll('[data-tool]').forEach(button => {
       button.classList.toggle('active', button.dataset.tool === toolName);
+      if (button.dataset.tool === toolName) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
     });
     shadow.querySelectorAll('[data-view]').forEach(view => {
       view.classList.toggle('active', view.dataset.view === toolName);
@@ -2196,6 +2516,9 @@ Type "help" to list commands.
       .catch(error => setStorageNotice('Could not import toolkit data: ' + makeStatusMessage(error), true))
       .finally(() => { event.target.value = ''; });
   });
+  shadow.querySelectorAll('[data-layout-choice]').forEach(button => {
+    button.addEventListener('click', () => void setLayout(button.dataset.layoutChoice));
+  });
 
   shadow.querySelectorAll('[data-tool]').forEach(button => {
     button.addEventListener('click', () => switchTool(button.dataset.tool));
@@ -2259,5 +2582,6 @@ Type "help" to list commands.
 
   $('#nsa-query-results').replaceChildren();
   $('#nsa-log-results').replaceChildren();
+  observeFieldHelpDialogs();
   storageReady = initializePersistentState();
 })();

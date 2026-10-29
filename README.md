@@ -9,7 +9,9 @@ A Tampermonkey userscript that adds a keyboard-launched developer console to Net
 3. Press **Ctrl + /** to open or close the console.
 4. Press **Alt + Shift + P** to open the command menu.
 
-The toolkit saves your last active tool and editor drafts across browser restarts. In the SuiteQL and SuiteScript runners, use the snippet controls to save, load, update, and delete named code snippets. Saved data is scoped to the current NetSuite hostname and shared between tabs running the userscript; saved snippet changes refresh in other open tabs. Use **Export toolkit data** to download a JSON backup, or **Import toolkit data** to restore one. Import preserves existing snippets, adds the imported ones, and replaces editor drafts and the last active tool. Backups contain your saved source code and drafts; do not store credentials or secrets in them. If storage permissions are unavailable, the toolkit reports that and remains usable without persistence.
+Choose **Bottom drawer**, **Left drawer**, or **Floating window** from the position menu in the console header. The docked drawers leave the rest of the NetSuite page interactive; the floating window retains a dimmed backdrop. The selected position is saved with your preferences.
+
+The toolkit saves your last active tool, position, and editor drafts across browser restarts. In the SuiteQL and SuiteScript runners, use the snippet controls to save, load, update, and delete named code snippets. Saved data is scoped to the current NetSuite hostname and shared between tabs running the userscript; saved snippet changes refresh in other open tabs. Use **Toolkit data** in the navigation to export a JSON backup or import one. Import preserves existing snippets, adds the imported ones, and replaces editor drafts, last active tool, and position. Backups contain your saved source code and drafts; do not store credentials or secrets in them. If storage permissions are unavailable, the toolkit reports that and remains usable without persistence.
 
 ## Tools
 
@@ -52,6 +54,10 @@ Press **Alt + Shift + P**, choose a command, then enter an identifier or search 
 - **Open script record** accepts a numeric internal ID or a `customscript_...` script ID. Script IDs are resolved using `N/search` before opening the record.
 - **List File Cabinet folder** lists files and subfolders for a numeric folder ID.
 - **Find File Cabinet files** searches accessible file names.
+
+### Field Help Enhancements
+
+When a NetSuite field-help dialog displays a custom field ID, the toolkit adds an **Open custom field definition** link to that dialog. It uses a scoped DOM mutation observer to detect help dialogs, then resolves the field's internal ID through the current session's `N/search` module and opens the definition in a new tab. It supports custom transaction body, transaction line, entity, CRM, item, and custom-record fields. Standard fields are left unchanged; field types that are not recognized are not modified.
 
 ### File Cabinet Console
 
