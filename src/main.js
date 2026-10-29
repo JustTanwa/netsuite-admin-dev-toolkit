@@ -1797,11 +1797,23 @@ Type "help" to list commands.
     return aliases;
   }
 
+  function getNamespaceModuleNames() {
+    const names = new Set();
+    const runtimeModules = pageWindow.NetSuiteModules || {};
+    Object.keys(runtimeModules).forEach(moduleName => {
+      const directName = moduleName.replace(/^N\//i, '');
+      if (directName) names.add(directName);
+      if (moduleName) names.add(moduleName);
+    });
+    return names;
+  }
+
   function netsuiteJavaScriptHint(editor) {
     const cursor = editor.getCursor();
     const prefixText = editor.getLine(cursor.line).slice(0, cursor.ch);
     const fullText = editor.getValue();
     const requireAliases = getRequireAliases(fullText);
+    const namespaceNames = getNamespaceModuleNames();
 
     const quotedModuleMatch = prefixText.match(/(['"])(N\/[A-Za-z0-9_]*)$/);
     if (quotedModuleMatch) {
@@ -1831,7 +1843,9 @@ Type "help" to list commands.
       const alias = aliasMemberMatch[1];
       const partial = aliasMemberMatch[2] || '';
       const moduleName = requireAliases.get(alias);
-      const sourceModuleName = moduleName || alias;
+      const isNamespaceMember = namespaceNames.has(alias) || namespaceNames.has('N/' + alias) || namespaceNames.has(alias.replace(/^N\//i, ''));
+      const resolvedModuleName = moduleName || (isNamespaceMember ? ('N/' + alias.replace(/^N\//i, '')) : alias);
+      const sourceModuleName = resolvedModuleName.startsWith('N/') ? resolvedModuleName : ('N/' + resolvedModuleName.replace(/^N\//i, ''));
       const catalogEntry = getModuleCatalogEntries().find(entry => entry.moduleName.toLowerCase() === sourceModuleName.toLowerCase());
       const methods = (catalogEntry && catalogEntry.methods) || [];
       const from = cursor.ch - partial.length;
@@ -2454,7 +2468,7 @@ Type "help" to list commands.
         if (!folderId || !/^-?\d+$/.test(folderId)) throw new Error('Usage: open <numeric folder ID>.');
         const path = folderId === '-63'
           ? '/app/common/media/mediaitemfolders.nl?sc=-63'
-          : '/app/common/media/mediaitemfolders.nl?frame=bf&folder=' + encodeURIComponent(folderId)
+          : '/app/common/media/mediaitemfolders.nl?folder=' + encodeURIComponent(folderId)
             + '&treeid=nav_tree&sortcol=sortdate&sortdir=DESC&csv=HTML&OfficeXML=F&pdf=&size=100';
         pageWindow.location.assign(makeNetSuiteURL(path));
         return 'Opening File Cabinet folder ' + folderId + '…';
