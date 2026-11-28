@@ -13,7 +13,7 @@ await build({
 // @name         NetSuite Admin and Developer Toolkit
 // @namespace    https://github.com/JustTanwa/netsuite-integration-log-viewer
 // @version      1.6.0
-// @description  NetSuite developer toolkit with SuiteQL, SuiteScript, File Cabinet, logs, and local AI chat.
+// @description  NetSuite toolkit with SuiteQL, SuiteScript, record/schema inspection, search helpers, logs, and local AI chat.
 // @match        https://*.netsuite.com/*
 // @run-at       document-idle
 // @grant        GM.getValue

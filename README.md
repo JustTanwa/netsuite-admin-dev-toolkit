@@ -1,6 +1,6 @@
 # NetSuite Admin and Developer Toolkit
 
-A Tampermonkey userscript that adds a keyboard-launched developer console to NetSuite. It includes SuiteQL, a SuiteScript module runner, integration-log browsing for SOAP, REST, and RESTlet logs, a File Cabinet console, and an AI interface for the SuiteCloud Developer Assistant proxy.
+A Tampermonkey userscript that adds a keyboard-launched developer console to NetSuite. It includes SuiteQL, a SuiteScript module runner, integration and script execution log viewers, current-record inspection, a Set Preferences field finder, a File Cabinet console, and an AI interface for the SuiteCloud Developer Assistant proxy.
 
 ## Install and use
 
@@ -9,7 +9,7 @@ A Tampermonkey userscript that adds a keyboard-launched developer console to Net
 3. Press **Ctrl + /** to open or close the console.
 4. Press **Alt + Shift + P** to open the command menu.
 
-Choose **Bottom drawer**, **Left drawer**, or **Floating window** from the position menu in the console header. The docked drawers leave the rest of the NetSuite page interactive; the floating window retains a dimmed backdrop. The selected position is saved with your preferences.
+Choose **Bottom drawer**, **Left drawer**, **Side-by-side view**, or **Floating window** from the position menu in the console header. The left and side-by-side layouts reserve space for the full-height panel so the NetSuite page reflows instead of sitting underneath it; the tool navigation switches to a vertical icon rail with accessible labels. Side-by-side view docks on the right, and the uncovered page remains interactive. The floating window retains a dimmed backdrop. The selected position is saved with your preferences, and the page's original inline sizing styles are restored when the toolkit closes.
 
 The toolkit saves your last active tool, position, and editor drafts across browser restarts. In the SuiteQL and SuiteScript runners, use the snippet controls to save, load, update, and delete named code snippets. Saved data is scoped to the current NetSuite hostname and shared between tabs running the userscript; saved snippet changes refresh in other open tabs. Use **Toolkit data** in the navigation to export a JSON backup or import one. Import preserves existing snippets, adds the imported ones, and replaces editor drafts, last active tool, and position. Backups contain your saved source code and drafts; do not store credentials or secrets in them. If storage permissions are unavailable, the toolkit reports that and remains usable without persistence.
 
@@ -50,7 +50,6 @@ Scripts run with your current NetSuite role and may read or change data that rol
 
 Press **Alt + Shift + P**, choose a command, then enter an identifier or search term:
 
-- **Edit saved search** opens a saved search by numeric internal ID.
 - **Open script record** accepts a numeric internal ID or a `customscript_...` script ID. Script IDs are resolved using `N/search` before opening the record.
 - **List File Cabinet folder** lists files and subfolders for a numeric folder ID.
 - **Find File Cabinet files** searches accessible file names.
@@ -78,9 +77,9 @@ suitecloud proxy:generatekey
 powershell -ExecutionPolicy Bypass -File .\scripts\start-suitecloud-proxy.ps1 -AuthId your-auth-id -Port 8383
 ```
 
-The launcher checks `suitecloud --version` and refuses to start the proxy below version `3.0.0`. It then runs Oracle's `suitecloud proxy:start --authid … --port …`, which remains active in that terminal until stopped. The CLI proxy must be running before sending AI requests. Enter the generated key in the AI Assistant and save the connection settings. The default OpenAI-compatible base URL is `http://127.0.0.1:8383/api/internal/devassist` and the default model is `NetSuite`; requests use `POST /chat/completions`. See Oracle's documentation for [proxy:start](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_9101043487.html) and [proxy:generatekey](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_26100955155.html).
+The launcher checks `suitecloud --version` and refuses to start the proxy below version `3.0.0`. If you omit `-AuthId`, it starts Oracle's interactive proxy setup, which prompts for an auth ID and port. The proxy remains active in that terminal until stopped. Enter the generated key in the AI Assistant and save the connection settings, then use **Test connection** to verify the local proxy, key, and model with a short request that is not added to chat. The default OpenAI-compatible base URL is `http://127.0.0.1:8383/api/internal/devassist` and the default model is `NetSuite`; requests use `POST /chat/completions`. See Oracle's documentation for [proxy:start](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_9101043487.html) and [proxy:generatekey](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_26100955155.html).
 
-The userscript sends requests only to `127.0.0.1` or `localhost` and uses Tampermonkey's cross-origin request API. Chat is non-streaming in this initial implementation, limits each prompt to 12,000 characters, retains only the last 20 successful messages for in-tab context, and allows one request at a time with cancellation and a 120-second timeout. Conversation history is in memory for the current tab only. The API key is stored in Tampermonkey storage, is not exposed on the NetSuite page or included in toolkit exports, and is not an OS credential-vault secret. Forget it in the UI to remove the stored key. Generating a new CLI key revokes the prior one, so avoid regenerating it unnecessarily.
+The userscript sends requests only to `127.0.0.1` or `localhost` and uses Tampermonkey's cross-origin request API. It requests streamed responses and displays SSE text as it arrives; if the proxy returns a regular JSON response, it displays the completed response instead. Prompts are limited to 12,000 characters, the last 20 successful messages are retained for context and persisted per NetSuite hostname, and only one request can run at a time. Requests can be cancelled and time out after 120 seconds. **Clear chat** removes the locally saved conversation. The API key and chat history are stored in Tampermonkey storage, excluded from toolkit exports, and are not kept in an operating-system credential vault. Forget the key in the UI to remove it. Generating a new CLI key revokes the prior one, so avoid regenerating it unnecessarily.
 
 ### Integration Logs
 
@@ -91,6 +90,20 @@ RESTlet records are requested from the NetSuite route:
 `/app/common/integration/integrapp.nl?id=…&q=restletlogrange&si=…&machine=restletlog&f=T&si_restletlogsortfld=time`
 
 NetSuite's returned log HTML is parsed in the browser, so a change to that page's table markup may require an update.
+
+### Script Logs
+
+The **Script Logs** tool currently attempts to query the `scriptexecutionlog` SuiteQL table through the current session's `N/query` module. This table and its date field have not been verified against a live account. If available, results are filterable and sortable; JSON/CSV downloads include fetched rows, and the details action displays a row as JSON. Permission or schema errors are shown in the tool; it does not install scripts or write to NetSuite.
+
+### Record Inspector
+
+On a saved record form, the **Record Inspector** can show the current record's XML response, load its body fields through `N/currentRecord` and `N/record`, or query field history through SuiteQL's `systemnote` table. History availability depends on the account's SuiteQL support and role permissions; errors are shown rather than treated as empty history. It is read-only, scoped to the current session and record, and does not persist or send record values elsewhere.
+
+### Preference Finder
+
+The **Preference Finder** searches fields on the current **Home → Set Preferences** page by label or field ID. Results are grouped by their NetSuite tab when that relationship is available. Select a result to switch to its tab, scroll to the field, and briefly highlight it. The finder is read-only and does not save preference values. Open the toolkit on another page to see where to use it.
+
+The toolkit header also identifies the current NetSuite hostname. This is intentionally a host indicator, not an automatic Production/Sandbox classifier; hostnames alone are not reliable enough to label an environment.
 
 ## Development
 
